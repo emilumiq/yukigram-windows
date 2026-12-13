@@ -1,0 +1,269 @@
+name: Windows release
+
+on:
+  push:
+    tags:
+      - "v*"
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: "Yukigram tag to build, e.g. v7.4.7.1"
+        required: true
+        type: string
+      publish:
+        description: "Publish a GitHub release and update updates/current6"
+        required: false
+        default: true
+        type: boolean
+
+permissions:
+  contents: write
+
+concurrency:
+  group: windows-release-${{ inputs.tag || github.ref_name }}
+  cancel-in-progress: false
+
+jobs:
+  build:
+    runs-on: windows-2025
+    timeout-minutes: 360
+    steps:
+      - name: Checkout fork
+        uses: actions/checkout@v4
+        with:
+          path: yukigram
+
+      - name: Resolve versions
+        id: versions
+        shell: pwsh
+        env:
+          INPUT_TAG: ${{ inputs.tag || github.ref_name }}
+        run: |
+          $rawTag = $env:INPUT_TAG
+          if ($rawTag -notmatch '^v(\d+)\.(\d+)\.(\d+)\.(\d+)(-(rc|beta|alpha)\.(\d+))?$') {
+            throw "Expected a Yukigram tag like v7.4.7.1 or v7.4.7.1-rc.1, got '$rawTag'. Push a version tag or run via workflow_dispatch with a tag input."
+          }
+          $major = [int]$Matches[1]
+          $minor = [int]$Matches[2]
+          $patch = [int]$Matches[3]
+          $isPrerelease = [bool]$Matches[5]
+          $channel = if ($isPrerelease) { "beta" } else { "stable" }
+          $tdTag = "v$major.$minor.$patch"
+          $versionInt = $major * 1000000 + $minor * 1000 + $patch
+          "yukitag=$rawTag" >> $env:GITHUB_OUTPUT
+          "tdtag=$tdTag" >> $env:GITHUB_OUTPUT
+          "tdversion=$major.$minor.$patch" >> $env:GITHUB_OUTPUT
+          "full=$($rawTag.TrimStart('v'))" >> $env:GITHUB_OUTPUT
+          "versionint=$versionInt" >> $env:GITHUB_OUTPUT
+          "channel=$channel" >> $env:GITHUB_OUTPUT
+          "prerelease=$isPrerelease" >> $env:GITHUB_OUTPUT
+
+      - name: Setup Python 3.10
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.10"
+
+      - name: Ensure Visual Studio 2026 with MSVC 14.44
+        shell: pwsh
+        run: |
+          $vswhere = "${env:ProgramFiles(x86)}\Microsoft Visual Studio\Installer\vswhere.exe"
+          $instances = & $vswhere -products * -format json | ConvertFrom-Json
+          $vs18 = $instances | Where-Object { $_.installationVersion -like "18.*" } | Select-Object -First 1
+          if (-not $vs18) {
+            winget install --id Microsoft.VisualStudio.Community --exact --source winget --silent --accept-source-agreements --accept-package-agreements --disable-interactivity --override "--passive --norestart --wait --add Microsoft.VisualStudio.Workload.NativeDesktop --includeRecommended"
+            $instances = & $vswhere -products * -format json | ConvertFrom-Json
+            $vs18 = $instances | Where-Object { $_.installationVersion -like "18.*" } | Select-Object -First 1
+          }
+          if (-not $vs18) { throw "Visual Studio 2026 not found after install" }
+          "VS18_PATH=$($vs18.installationPath)" >> $env:GITHUB_ENV
+          $toolset = Get-ChildItem "$($vs18.installationPath)\VC\Tools\MSVC" -Directory -ErrorAction SilentlyContinue | Where-Object { $_.Name -like "14.44.*" }
+          if (-not $toolset) {
+            $installer = "${env:ProgramFiles(x86)}\Microsoft Visual Studio\Installer\vs_installer.exe"
+            $args = "modify --installPath `"$($vs18.installationPath)`" --add Microsoft.VisualStudio.ComponentGroup.VC.Tools.143.x86.x64 --quiet --norestart"
+            $p = Start-Process $installer -ArgumentList $args -Wait -PassThru
+            if ($p.ExitCode -ne 0 -and $p.ExitCode -ne 3010) { throw "vs_installer modify failed: $($p.ExitCode)" }
+          }
+
+      - name: Ensure Visual Studio 2022 VC tools
+        shell: pwsh
+        run: |
+          $vswhere = "${env:ProgramFiles(x86)}\Microsoft Visual Studio\Installer\vswhere.exe"
+          $found = & $vswhere -version "[17.0,18.0)" -products * -requires Microsoft.VisualStudio.Component.VC.Tools.x86.x64 -property installationPath
+          if (-not $found) {
+            winget install --id Microsoft.VisualStudio.2022.BuildTools --exact --source winget --silent --accept-source-agreements --accept-package-agreements --disable-interactivity --override "--passive --norestart --wait --add Microsoft.VisualStudio.Component.VC.Tools.x86.x64 --add Microsoft.VisualStudio.Component.Windows11SDK.26100"
+          }
+
+      - name: Ensure Inno Setup 6
+        shell: pwsh
+        run: |
+          $candidates = @("C:\Program Files (x86)\Inno Setup 6\ISCC.exe", "C:\Program Files\Inno Setup 6\ISCC.exe", "$env:LOCALAPPDATA\Programs\Inno Setup 6\ISCC.exe")
+          $iscc = $candidates | Where-Object { Test-Path $_ } | Select-Object -First 1
+          if (-not $iscc) {
+            winget install --id JRSoftware.InnoSetup --exact --source winget --silent --accept-source-agreements --accept-package-agreements --disable-interactivity
+          }
+
+      - name: Cache prepare outputs
+        uses: actions/cache@v4
+        with:
+          path: |
+            ThirdParty
+            Libraries
+          key: win-prepare-${{ steps.versions.outputs.tdtag }}-${{ hashFiles('yukigram/tdesktop/cur/*.patch', '.github/workflows/windows-release.yml') }}
+          restore-keys: |
+            win-prepare-${{ steps.versions.outputs.tdtag }}-
+
+      - name: Clone tdesktop, flatten and apply patchset
+        shell: bash
+        env:
+          TD_TAG: ${{ steps.versions.outputs.tdtag }}
+        run: |
+          set -euo pipefail
+          git config --global core.autocrlf true
+          git config --global core.longpaths true
+          git clone --depth 1 --branch "$TD_TAG" --recursive --shallow-submodules https://github.com/telegramdesktop/tdesktop.git tdesktop
+          cd tdesktop
+          git config user.name "emilumiq"
+          git config user.email "emilumiq@gmail.com"
+          find . -type f \( -name .git -o -name .gitmodules \) -delete
+          for section in $(git config --local --name-only --list | sed -n 's/^submodule\.\(.*\)\.[^.]*$/\1/p' | sort -u); do git config --local --remove-section "submodule.$section"; done
+          rm -f .git/index
+          git add -A
+          GIT_COMMITTER_NAME='Yukigram Automation' GIT_COMMITTER_EMAIL='github.com/yukigram' GIT_COMMITTER_DATE='1970-01-01T00:00:00Z' GIT_AUTHOR_NAME='Yukigram Automation' GIT_AUTHOR_EMAIL='github.com/yukigram' GIT_AUTHOR_DATE='1970-01-01T00:00:00Z' git commit --no-gpg-sign --no-verify -m '#flatten submodules'
+          git am ../yukigram/tdesktop
+
+      - name: Write DesktopPrivate and special target
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory -Force DesktopPrivate | Out-Null
+          @'
+          #pragma once
+
+          constexpr auto ApiId = 611335;
+          constexpr auto ApiHash = "d524b414d21f4d37f08684c1df41ac9c";
+          '@ | Set-Content -Encoding utf8NoBOM DesktopPrivate\custom_api_id.h
+          Set-Content -Encoding ascii tdesktop\Telegram\build\target "win64"
+
+      - name: Mark beta build
+        if: ${{ steps.versions.outputs.channel == 'beta' }}
+        shell: pwsh
+        run: |
+          $path = "tdesktop\Telegram\SourceFiles\core\version.h"
+          (Get-Content $path -Raw) -replace 'constexpr auto AppBetaVersion = false;', 'constexpr auto AppBetaVersion = true;' | Set-Content -NoNewline $path
+
+      - name: Prepare libraries
+        shell: cmd
+        run: |
+          call "%VS18_PATH%\VC\Auxiliary\Build\vcvars64.bat" -vcvars_ver=14.44
+          set "SKIP_DUMPSYMS=1"
+          tdesktop\Telegram\build\prepare\win.bat silent
+
+      - name: Configure
+        shell: cmd
+        run: |
+          call "%VS18_PATH%\VC\Auxiliary\Build\vcvars64.bat" -vcvars_ver=14.44
+          cd /d %GITHUB_WORKSPACE%\tdesktop\Telegram
+          configure.bat x64 -DDESKTOP_APP_DISABLE_AUTOUPDATE=OFF -DTDESKTOP_UPDATE_CHANNEL=${{ steps.versions.outputs.channel }}
+
+      - name: Build Release
+        shell: cmd
+        run: |
+          call "%VS18_PATH%\VC\Auxiliary\Build\vcvars64.bat" -vcvars_ver=14.44
+          cmake --build %GITHUB_WORKSPACE%\tdesktop\out --config Release --parallel
+
+      - name: Pack signed update envelope
+        if: ${{ secrets.RL_YUKIGRAM_1_PRIVATE_KEY_PEM != '' }}
+        shell: pwsh
+        env:
+          RL_YUKIGRAM_1_PRIVATE_KEY_PEM: ${{ secrets.RL_YUKIGRAM_1_PRIVATE_KEY_PEM }}
+        run: |
+          $keyPath = Join-Path $env:RUNNER_TEMP "rl-yukigram-1.pem"
+          [IO.File]::WriteAllText($keyPath, $env:RL_YUKIGRAM_1_PRIVATE_KEY_PEM)
+          $packer = Get-ChildItem tdesktop\out -Recurse -Filter Packer.exe | Select-Object -First 1
+          if (-not $packer) { throw "Packer.exe not found in build output" }
+          Push-Location tdesktop\out\Release
+          & $packer.FullName -version "${{ steps.versions.outputs.versionint }}" -path yukigram.exe -path Updater.exe -path modules\x64\TelegramWidgetHelper.exe -path modules\x64\d3d\d3dcompiler_47.dll -target win64 -channel "${{ steps.versions.outputs.channel }}" -keys-loc "$env:GITHUB_WORKSPACE\tdesktop\Telegram\Resources\update" -local-key $keyPath -local-key-id rl-yukigram-1
+          if ($LASTEXITCODE -ne 0) { throw "Packer failed: $LASTEXITCODE" }
+          Pop-Location
+          $envelope = Get-ChildItem tdesktop\out\Release -Filter "td-update-*" | Where-Object { -not $_.Name.EndsWith(".unsigned") } | Sort-Object LastWriteTime -Descending | Select-Object -First 1
+          if (-not $envelope) { throw "Update envelope not found after Packer" }
+          "ENVELOPE_NAME=$($envelope.Name)" >> $env:GITHUB_ENV
+          "ENVELOPE_PATH=$($envelope.FullName)" >> $env:GITHUB_ENV
+
+      - name: Build installer
+        shell: pwsh
+        run: |
+          $candidates = @("C:\Program Files (x86)\Inno Setup 6\ISCC.exe", "C:\Program Files\Inno Setup 6\ISCC.exe", "$env:LOCALAPPDATA\Programs\Inno Setup 6\ISCC.exe")
+          $iscc = $candidates | Where-Object { Test-Path $_ } | Select-Object -First 1
+          if (-not $iscc) { throw "ISCC.exe not found" }
+          $releasePath = Join-Path $env:GITHUB_WORKSPACE "tdesktop\out\Release"
+          & $iscc "/dMyAppVersion=${{ steps.versions.outputs.tdversion }}" "/dMyAppVersionZero=${{ steps.versions.outputs.tdversion }}" "/dMyAppVersionFull=${{ steps.versions.outputs.full }}" "/dReleasePath=$releasePath" "/dMyBuildTarget=win64" "tdesktop\Telegram\build\setup.iss"
+          if ($LASTEXITCODE -ne 0) { throw "ISCC failed: $LASTEXITCODE" }
+          $installer = Get-ChildItem $releasePath -Filter "tsetup-yukigram-x64.*.exe" | Sort-Object LastWriteTime -Descending | Select-Object -First 1
+          if (-not $installer) { throw "Installer not found after ISCC" }
+          "INSTALLER_PATH=$($installer.FullName)" >> $env:GITHUB_ENV
+          "INSTALLER_NAME=$($installer.Name)" >> $env:GITHUB_ENV
+
+      - name: Pack portable zip
+        shell: pwsh
+        run: |
+          $releasePath = Join-Path $env:GITHUB_WORKSPACE "tdesktop\out\Release"
+          $zip = Join-Path $releasePath "yukigram-${{ steps.versions.outputs.full }}-win64-portable.zip"
+          Compress-Archive -Path "$releasePath\yukigram.exe", "$releasePath\Updater.exe", "$releasePath\modules" -DestinationPath $zip -Force
+          "PORTABLE_PATH=$zip" >> $env:GITHUB_ENV
+
+      - name: Upload build artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: yukigram-windows-${{ steps.versions.outputs.yukitag }}
+          path: |
+            ${{ env.INSTALLER_PATH }}
+            ${{ env.ENVELOPE_PATH }}
+            ${{ env.PORTABLE_PATH }}
+          if-no-files-found: warn
+
+      - name: Publish GitHub release
+        if: ${{ github.event_name == 'push' || inputs.publish }}
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ secrets.GH_PAT || secrets.GITHUB_TOKEN }}
+        run: |
+          $files = @($env:INSTALLER_PATH, $env:PORTABLE_PATH)
+          if ($env:ENVELOPE_PATH) { $files += $env:ENVELOPE_PATH }
+          $tag = "${{ steps.versions.outputs.yukitag }}"
+          if (gh release view $tag --repo $env:GITHUB_REPOSITORY 2>$null) {
+            gh release upload $tag @files --clobber
+          } else {
+            $notes = "Yukigram Windows build $tag`n`nBased on yukigram/yukigram $tag (Telegram Desktop ${{ steps.versions.outputs.tdtag }})."
+            $createArgs = @($tag) + $files + @("--title", "Yukigram $tag (Windows)", "--notes", $notes)
+            if ("${{ steps.versions.outputs.prerelease }}" -eq "true") { $createArgs += "--prerelease" }
+            gh release create @createArgs
+          }
+          if ($LASTEXITCODE -ne 0) { throw "gh release failed: $LASTEXITCODE" }
+
+      - name: Update updates/current6
+        if: ${{ env.ENVELOPE_NAME != '' && (github.event_name == 'push' || inputs.publish) }}
+        shell: pwsh
+        run: |
+          $tag = "${{ steps.versions.outputs.yukitag }}"
+          $link = "https://github.com/emilumiq/yukigram-windows/releases/download/$tag/$env:ENVELOPE_NAME"
+          $currentPath = "yukigram\updates\current6"
+          $data = Get-Content $currentPath -Raw | ConvertFrom-Json
+          if (-not $data.win64) { $data | Add-Member win64 ([PSCustomObject]@{}) }
+          $channel = "${{ steps.versions.outputs.channel }}"
+          $entry = [PSCustomObject]@{ released = "${{ steps.versions.outputs.versionint }}"; link = $link }
+          if ($data.win64.$channel) { $data.win64.$channel = $entry } else { $data.win64 | Add-Member $channel $entry }
+          $json = $data | ConvertTo-Json -Compress -Depth 5
+          [IO.File]::WriteAllText($currentPath, $json)
+          Push-Location yukigram
+          git config user.name "emilumiq"
+          git config user.email "emilumiq@gmail.com"
+          git fetch origin main
+          git rebase origin/main
+          git add updates/current6
+          git diff --cached --quiet
+          if ($LASTEXITCODE -eq 0) {
+            "updates/current6 unchanged"
+            exit 0
+          }
+          git commit -m "updates: $tag"
+          git push origin HEAD:main

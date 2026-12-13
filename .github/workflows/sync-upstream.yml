@@ -1,0 +1,102 @@
+name: Sync upstream Yukigram
+
+on:
+  schedule:
+    - cron: "23 4 * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: sync-upstream
+  cancel-in-progress: false
+
+jobs:
+  sync:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - name: Checkout fork
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Configure git
+        run: |
+          git config user.name "emilumiq"
+          git config user.email "emilumiq@gmail.com"
+
+      - name: Check for new stable or rc Yukigram tag
+        id: check
+        run: |
+          set -euo pipefail
+          git remote add upstream https://github.com/yukigram/yukigram.git
+          git fetch --tags upstream
+          STABLE="$(git tag --list 'v*.*.*.*' --sort=-v:refname | grep -E '^v[0-9]+\.[0-9]+\.[0-9]+\.[0-9]+$' | head -n 1)"
+          RC="$(git tag --list 'v*.*.*.*' --sort=-v:refname | grep -E '^v[0-9]+\.[0-9]+\.[0-9]+\.[0-9]+-rc\.[0-9]+$' | head -n 1)"
+          ACTION=skip
+          for TAG in "$STABLE" "$RC"; do
+            if [ -n "$TAG" ] && ! git ls-remote --exit-code origin "refs/tags/$TAG" >/dev/null 2>&1; then
+              ACTION=build
+              echo "New upstream tag to sync: $TAG"
+            fi
+          done
+          echo "action=$ACTION" >> "$GITHUB_OUTPUT"
+
+      - name: Merge, verify and push new tags
+        if: steps.check.outputs.action == 'build'
+        run: |
+          set -euo pipefail
+          apply_fork_metadata() {
+            if ! grep -q '^## Windows support' FEATURES.md; then
+              awk 'BEGIN{done=0} /^These are placed under `\(Yukigram\)` category\.$/ && !done {print; print ""; print "## Windows support"; print ""; print "- Installer, updater and GitHub update support"; print ""; print "These are placed under `(Win32)` category."; print ""; done=1; next} {print}' FEATURES.md > FEATURES.md.tmp && mv FEATURES.md.tmp FEATURES.md
+            fi
+            grep -q 'Win32-Installer-updater-and-GitHub-update-support' REUSE.toml || printf '%s\n' '' '[[annotations]]' 'path = [' '    "tdesktop/cur/*-Win32-Installer-updater-and-GitHub-update-support.patch",' ']' 'SPDX-License-Identifier = "GPL-3.0-or-later WITH LicenseRef-sqlitestudio-OpenSSL-exception"' 'SPDX-FileCopyrightText = "emilumiq <https://github.com/emilumiq/yukigram-windows>"' >> REUSE.toml
+            grep -q '"updates/current6"' REUSE.toml || printf '%s\n' '' '[[annotations]]' 'path = [' '    "updates/current6",' ']' 'SPDX-License-Identifier = "CC0-1.0"' 'SPDX-FileCopyrightText = "none"' >> REUSE.toml
+          }
+          STABLE="$(git tag --list 'v*.*.*.*' --sort=-v:refname | grep -E '^v[0-9]+\.[0-9]+\.[0-9]+\.[0-9]+$' | head -n 1)"
+          RC="$(git tag --list 'v*.*.*.*' --sort=-v:refname | grep -E '^v[0-9]+\.[0-9]+\.[0-9]+\.[0-9]+-rc\.[0-9]+$' | head -n 1)"
+          CANDIDATES="$(printf '%s\n' "$STABLE" "$RC" | sort -V -u)"
+          git checkout main
+          for TAG in $CANDIDATES; do
+            if git ls-remote --exit-code origin "refs/tags/$TAG" >/dev/null 2>&1; then
+              echo "Tag $TAG already exists in fork, skipping."
+              continue
+            fi
+            echo "Syncing $TAG"
+            if ! git merge --no-edit "$TAG"; then
+              git checkout --theirs -- FEATURES.md REUSE.toml
+              apply_fork_metadata
+              git add FEATURES.md REUSE.toml
+              UNMERGED="$(git diff --name-only --diff-filter=U)"
+              if [ -n "$UNMERGED" ]; then
+                echo "Unresolved conflicts outside fork metadata files:"
+                echo "$UNMERGED"
+                exit 1
+              fi
+              git commit --no-edit
+            fi
+            apply_fork_metadata
+            git add FEATURES.md REUSE.toml
+            if ! git diff --cached --quiet; then
+              git commit -m "CI: reapply fork metadata after upstream sync"
+            fi
+            TD_TAG="$(printf '%s' "$TAG" | sed -E 's/^v([0-9]+\.[0-9]+\.[0-9]+)\..*/v\1/')"
+            rm -rf "$RUNNER_TEMP/tdesktop-test"
+            git clone --depth 1 --branch "$TD_TAG" --recursive --shallow-submodules https://github.com/telegramdesktop/tdesktop.git "$RUNNER_TEMP/tdesktop-test"
+            cd "$RUNNER_TEMP/tdesktop-test"
+            git config user.name "emilumiq"
+            git config user.email "emilumiq@gmail.com"
+            find . -type f \( -name .git -o -name .gitmodules \) -delete
+            for section in $(git config --local --name-only --list | sed -n 's/^submodule\.\(.*\)\.[^.]*$/\1/p' | sort -u); do git config --local --remove-section "submodule.$section"; done
+            rm -f .git/index
+            git add -A
+            GIT_COMMITTER_NAME='Yukigram Automation' GIT_COMMITTER_EMAIL='github.com/yukigram' GIT_COMMITTER_DATE='1970-01-01T00:00:00Z' GIT_AUTHOR_NAME='Yukigram Automation' GIT_AUTHOR_EMAIL='github.com/yukigram' GIT_AUTHOR_DATE='1970-01-01T00:00:00Z' git commit --no-gpg-sign --no-verify -m '#flatten submodules'
+            git am "$GITHUB_WORKSPACE/tdesktop"
+            cd "$GITHUB_WORKSPACE"
+            git push origin main
+            git tag "$TAG"
+            git push origin "$TAG"
+            echo "Pushed $TAG; the Windows release workflow will build it."
+          done
