@@ -1,0 +1,30 @@
+From c1f015dd45660b2bbd917ed0d7a2b3dacfb05656 Mon Sep 17 00:00:00 2001
+From: emilumiq <emilumiq@gmail.com>
+Date: Sun, 13 Dec 2026 12:56:55 +0200
+Subject: [PATCH] (Win32) Use yukigram logo for taskbar icon
+
+---
+ Telegram/SourceFiles/platform/win/tray_win.cpp | 3 ++-
+ 1 file changed, 2 insertions(+), 1 deletion(-)
+
+diff --git a/Telegram/SourceFiles/platform/win/tray_win.cpp b/Telegram/SourceFiles/platform/win/tray_win.cpp
+index be54999e..536be574 100644
+--- a/Telegram/SourceFiles/platform/win/tray_win.cpp
++++ b/Telegram/SourceFiles/platform/win/tray_win.cpp
+@@ -20,6 +20,7 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
+ #include "ui/widgets/popup_menu.h"
+ #include "window/window_controller.h"
+ #include "window/window_session_controller.h"
++#include "yukigram/settings/stock_icon.h"
+ #include "styles/style_window.h"
+ 
+ #include <qpa/qplatformscreen.h>
+@@ -128,7 +129,7 @@ bool DarkTasbarValueValid/* = false*/;
+ 		}
+ 		return scaled.emplace(
+ 			args.size,
+-			(smallIcon
++			(smallIcon && Yukigram::Settings::StockIcon->current()
+ 				? Window::LogoNoMargin()
+ 				: Window::Logo()
+ 			).scaledToWidth(args.size, Qt::SmoothTransformation)

@@ -179,7 +179,7 @@ These are placed under `(Major)` category.
 - :zap: :gear: Prevent chat history deletion
 - :gear: Hide stories tray
 - :gear: Hide story highlights in chat list
-- Fix web app window icon
+- Fix web app and taskbar window icon
 
 These are placed under `(Interface)` category.
 

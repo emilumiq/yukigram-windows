@@ -180,6 +180,7 @@ path = [
     "tdesktop/cur/*-Money-Hide-Money-menu-entry-NEW-badge-and-profile-balance.patch",
     "tdesktop/cur/*-Dialogs-Hide-stories-tray-and-story-highlights.patch",
     "tdesktop/cur/*-Interface-Fix-window-icon-loading.patch",
+    "tdesktop/cur/*-Win32-Use-yukigram-logo-for-taskbar-icon.patch",
 ]
 SPDX-License-Identifier = "GPL-3.0-or-later WITH LicenseRef-sqlitestudio-OpenSSL-exception"
 SPDX-FileCopyrightText = "emilumiq <https://github.com/emilumiq/yukigram-windows>"
