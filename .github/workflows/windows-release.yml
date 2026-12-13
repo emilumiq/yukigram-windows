@@ -189,6 +189,11 @@ jobs:
           "ENVELOPE_NAME=$($envelope.Name)" >> $env:GITHUB_ENV
           "ENVELOPE_PATH=$($envelope.FullName)" >> $env:GITHUB_ENV
 
+      - name: Stage installer icon
+        shell: pwsh
+        run: |
+          Copy-Item tdesktop\Telegram\Resources\art\yukigram.ico tdesktop\out\Release\yukigram.ico -Force
+
       - name: Build installer
         shell: pwsh
         run: |
