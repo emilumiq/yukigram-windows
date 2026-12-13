@@ -1,0 +1,34 @@
+From 616dd233cf7cda6d20c9ce32915512d945134ee7 Mon Sep 17 00:00:00 2001
+From: emilumiq <emilumiq@gmail.com>
+Date: Sun, 13 Dec 2026 13:10:48 +0200
+Subject: [PATCH] (Interface) Fix wallet window caption
+
+---
+ Telegram/SourceFiles/core/launcher.cpp       | 1 +
+ Telegram/SourceFiles/wallet/wallet_panel.cpp | 1 +
+ 2 files changed, 2 insertions(+)
+
+diff --git a/Telegram/SourceFiles/core/launcher.cpp b/Telegram/SourceFiles/core/launcher.cpp
+index 68cbf915..fd1a302a 100644
+--- a/Telegram/SourceFiles/core/launcher.cpp
++++ b/Telegram/SourceFiles/core/launcher.cpp
+@@ -347,6 +347,7 @@ void Launcher::init() {
+ 	initQtMessageLogging();
+ 
+ 	QApplication::setApplicationName(Yukigram::AppId);
++	QApplication::setApplicationDisplayName(AppName.utf16());
+ 
+ #if QT_VERSION < QT_VERSION_CHECK(6, 0, 0)
+ 	// fallback session management is useless for tdesktop since it doesn't have
+diff --git a/Telegram/SourceFiles/wallet/wallet_panel.cpp b/Telegram/SourceFiles/wallet/wallet_panel.cpp
+index 053df8ec..59d1979d 100644
+--- a/Telegram/SourceFiles/wallet/wallet_panel.cpp
++++ b/Telegram/SourceFiles/wallet/wallet_panel.cpp
+@@ -85,6 +85,7 @@ not_null<Ui::SeparatePanel*> ShowWallet(not_null<Main::Session*> session) {
+ 	const auto palette = UseWindowPalette(panel);
+ 	const auto show = Main::MakeSessionShow(panel->uiShow(), session);
+ 	panel->setWindowFlag(Qt::WindowStaysOnTopHint, false);
++	panel->window()->setWindowTitle(tr::lng_wallet_menu(tr::now));
+ 	Shortcuts::Listen(panel); // Main window may be hidden to tray.
+ 	panel->setInnerSize(st::walletPanelSize);
+ 	rpl::single(rpl::empty) | rpl::then(

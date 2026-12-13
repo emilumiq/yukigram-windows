@@ -1,4 +1,4 @@
-From 737987e54de35552368553278aaf928b6a129827 Mon Sep 17 00:00:00 2001
+From 5d06b16222ec21187412007a73d1a86099c1b265 Mon Sep 17 00:00:00 2001
 From: emilumiq <emilumiq@gmail.com>
 Date: Sun, 13 Dec 2026 12:32:19 +0200
 Subject: [PATCH] (Dialogs) Hide stories tray and story highlights
@@ -20,7 +20,7 @@ Subject: [PATCH] (Dialogs) Hide stories tray and story highlights
  create mode 100644 Telegram/SourceFiles/yukigram/settings/hide_stories_tray.h
 
 diff --git a/Telegram/Resources/langs/yukigram/en.json b/Telegram/Resources/langs/yukigram/en.json
-index e5525ae9..c325e6a0 100644
+index f8530c6d..16b6ce16 100644
 --- a/Telegram/Resources/langs/yukigram/en.json
 +++ b/Telegram/Resources/langs/yukigram/en.json
 @@ -116,6 +116,10 @@
@@ -35,7 +35,7 @@ index e5525ae9..c325e6a0 100644
      "opt/disable-swipe-next/desc": "",
      "opt/disable-up-edit/name": "Disable edit by Up key",
 diff --git a/Telegram/Resources/langs/yukigram/ru.json b/Telegram/Resources/langs/yukigram/ru.json
-index 9b24eae2..bd3804a4 100644
+index b80ed39a..f42a4c7b 100644
 --- a/Telegram/Resources/langs/yukigram/ru.json
 +++ b/Telegram/Resources/langs/yukigram/ru.json
 @@ -122,6 +122,10 @@

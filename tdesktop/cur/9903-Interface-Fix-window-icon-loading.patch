@@ -1,4 +1,4 @@
-From 667d72dfa9bf4a9a381b6d725f571a9aa8fe3909 Mon Sep 17 00:00:00 2001
+From f1ef1cc0de674254d16ec00adab279cf8fa00fcb Mon Sep 17 00:00:00 2001
 From: emilumiq <emilumiq@gmail.com>
 Date: Sun, 13 Dec 2026 12:37:20 +0200
 Subject: [PATCH] (Interface) Fix window icon loading

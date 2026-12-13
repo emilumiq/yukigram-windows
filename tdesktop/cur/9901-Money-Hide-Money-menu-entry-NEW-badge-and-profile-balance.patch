@@ -1,4 +1,4 @@
-From 976e40934eab658cac8f38f4e12a9741952ddb99 Mon Sep 17 00:00:00 2001
+From ecfbfdcf6db062fcbc89f9276d7bc61e8f2b63f8 Mon Sep 17 00:00:00 2001
 From: emilumiq <emilumiq@gmail.com>
 Date: Sun, 13 Dec 2026 12:31:18 +0200
 Subject: [PATCH] (Money) Hide Money menu entry, NEW badge and profile balance
@@ -7,7 +7,7 @@ Subject: [PATCH] (Money) Hide Money menu entry, NEW badge and profile balance
  Telegram/Resources/langs/yukigram/en.json     |  8 ++++
  Telegram/Resources/langs/yukigram/ru.json     |  8 ++++
  .../profile/info_profile_balance_pill.cpp     |  5 +++
- .../settings/sections/settings_yukigram.cpp   |  1 +
+ .../settings/sections/settings_yukigram.cpp   | 18 ++++++++
  .../SourceFiles/window/window_main_menu.cpp   | 44 +++++++++++--------
  .../yukigram/settings/hide_balance_pill.cpp   | 13 ++++++
  .../yukigram/settings/hide_balance_pill.h     |  5 +++
@@ -15,7 +15,7 @@ Subject: [PATCH] (Money) Hide Money menu entry, NEW badge and profile balance
  .../yukigram/settings/hide_money_badge.h      |  5 +++
  .../yukigram/settings/hide_money_menu.cpp     | 13 ++++++
  .../yukigram/settings/hide_money_menu.h       |  5 +++
- 11 files changed, 101 insertions(+), 19 deletions(-)
+ 11 files changed, 118 insertions(+), 19 deletions(-)
  create mode 100644 Telegram/SourceFiles/yukigram/settings/hide_balance_pill.cpp
  create mode 100644 Telegram/SourceFiles/yukigram/settings/hide_balance_pill.h
  create mode 100644 Telegram/SourceFiles/yukigram/settings/hide_money_badge.cpp
@@ -24,7 +24,7 @@ Subject: [PATCH] (Money) Hide Money menu entry, NEW badge and profile balance
  create mode 100644 Telegram/SourceFiles/yukigram/settings/hide_money_menu.h
 
 diff --git a/Telegram/Resources/langs/yukigram/en.json b/Telegram/Resources/langs/yukigram/en.json
-index 709e6f43..e5525ae9 100644
+index 709e6f43..f8530c6d 100644
 --- a/Telegram/Resources/langs/yukigram/en.json
 +++ b/Telegram/Resources/langs/yukigram/en.json
 @@ -66,6 +66,8 @@
@@ -42,7 +42,7 @@ index 709e6f43..e5525ae9 100644
      "opt/stock-icon/desc": "Use the original Telegram logo instead of the Yukigram one. Requires restart.",
 +    "opt/hide-money-menu/name": "Hide Money in menu",
 +    "opt/hide-money-menu/desc": "",
-+    "opt/hide-money-new-badge/name": "Hide Money NEW badge",
++    "opt/hide-money-new-badge/name": "Hide Money badge",
 +    "opt/hide-money-new-badge/desc": "",
 +    "opt/hide-balance-pill/name": "Hide balance in profile",
 +    "opt/hide-balance-pill/desc": "",
@@ -50,7 +50,7 @@ index 709e6f43..e5525ae9 100644
      "opt/disable-swipe-next/desc": "",
      "opt/disable-up-edit/name": "Disable edit by Up key",
 diff --git a/Telegram/Resources/langs/yukigram/ru.json b/Telegram/Resources/langs/yukigram/ru.json
-index 51cc9ddf..9b24eae2 100644
+index 51cc9ddf..b80ed39a 100644
 --- a/Telegram/Resources/langs/yukigram/ru.json
 +++ b/Telegram/Resources/langs/yukigram/ru.json
 @@ -72,6 +72,8 @@
@@ -68,7 +68,7 @@ index 51cc9ddf..9b24eae2 100644
      "opt/stock-icon/desc": "Использовать оригинальный логотип Telegram вместо логотипа Yukigram. Требуется перезапуск.",
 +    "opt/hide-money-menu/name": "Скрыть Money в меню",
 +    "opt/hide-money-menu/desc": "",
-+    "opt/hide-money-new-badge/name": "Скрыть плашку NEW у Money",
++    "opt/hide-money-new-badge/name": "Скрыть плашку Money",
 +    "opt/hide-money-new-badge/desc": "",
 +    "opt/hide-balance-pill/name": "Скрыть баланс в профиле",
 +    "opt/hide-balance-pill/desc": "",
@@ -99,10 +99,44 @@ index 351bd265..d9498c66 100644
  		if (!isHidden()) {
  			++_appearanceRevision;
 diff --git a/Telegram/SourceFiles/settings/sections/settings_yukigram.cpp b/Telegram/SourceFiles/settings/sections/settings_yukigram.cpp
-index 70225755..09bcb443 100644
+index 70225755..630b88bc 100644
 --- a/Telegram/SourceFiles/settings/sections/settings_yukigram.cpp
 +++ b/Telegram/SourceFiles/settings/sections/settings_yukigram.cpp
-@@ -344,6 +344,7 @@ void BuildAudioReset(SectionBuilder &builder) {
+@@ -10,9 +10,12 @@
+ #include "yukigram/lang.h"
+ #include "yukigram/settings/audio_bitrate.h"
+ #include "yukigram/settings/bwe_meter.h"
++#include "yukigram/settings/hide_money_badge.h"
++#include "yukigram/settings/hide_money_menu.h"
+ #include "settings/settings_builder.h"
+ #include "settings/sections/settings_main.h"
+ #include "ui/boxes/confirm_box.h"
++#include "ui/new_badges.h"
+ #include "ui/ui_utility.h"
+ #include "ui/toast/toast.h"
+ #include "ui/widgets/buttons.h"
+@@ -309,6 +312,20 @@ void BuildRow(SectionBuilder &builder, Yukigram::Options::Option<T> &o) {
+ 	}, button->lifetime());
+ 
+ 	if constexpr (std::is_same_v<T, bool>) {
++		if (o.key == Yukigram::Settings::kOptionHideMoneyNewBadge) {
++			Ui::NewBadge::AddAfterButtonText(
++				button,
++				rktr(u"opt/%1/name"_q.arg(o.key)),
++				button->st());
++			Yukigram::Settings::HideMoneyMenu->value(
++			) | rpl::map([](bool hidden) {
++				return !hidden;
++			}) | rpl::on_next([=](bool enabled) {
++				button->setEnabled(enabled);
++				button->setToggleLocked(!enabled);
++			}, button->lifetime());
++		}
++
+ 		auto v = o.v;
+ 		button->toggledValue(
+ 		) | rpl::filter([=](bool toggled) {
+@@ -344,6 +361,7 @@ void BuildAudioReset(SectionBuilder &builder) {
  const std::string_view Categories[] = {
  	"interface",
  	"info",
