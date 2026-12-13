@@ -42,6 +42,14 @@ These are placed under `(Yukigram)` category.
 
 These are placed under `(Win32)` category.
 
+## Money
+
+- :gear: Hide Money in menu
+- :gear: Hide Money NEW badge
+- :gear: Hide balance in profile
+
+These are placed under `(Money)` category.
+
 ## Fixes of various bugs
 
 - Disable D-Bus activation
@@ -169,6 +177,9 @@ These are placed under `(Major)` category.
 - :zap: :gear: Disable SHOUTING CASE on buttons
 - Show custom title in group call bar
 - :zap: :gear: Prevent chat history deletion
+- :gear: Hide stories tray
+- :gear: Hide story highlights in chat list
+- Fix web app window icon
 
 These are placed under `(Interface)` category.
 

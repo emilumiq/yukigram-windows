@@ -1,0 +1,266 @@
+From 976e40934eab658cac8f38f4e12a9741952ddb99 Mon Sep 17 00:00:00 2001
+From: emilumiq <emilumiq@gmail.com>
+Date: Sun, 13 Dec 2026 12:31:18 +0200
+Subject: [PATCH] (Money) Hide Money menu entry, NEW badge and profile balance
+
+---
+ Telegram/Resources/langs/yukigram/en.json     |  8 ++++
+ Telegram/Resources/langs/yukigram/ru.json     |  8 ++++
+ .../profile/info_profile_balance_pill.cpp     |  5 +++
+ .../settings/sections/settings_yukigram.cpp   |  1 +
+ .../SourceFiles/window/window_main_menu.cpp   | 44 +++++++++++--------
+ .../yukigram/settings/hide_balance_pill.cpp   | 13 ++++++
+ .../yukigram/settings/hide_balance_pill.h     |  5 +++
+ .../yukigram/settings/hide_money_badge.cpp    | 13 ++++++
+ .../yukigram/settings/hide_money_badge.h      |  5 +++
+ .../yukigram/settings/hide_money_menu.cpp     | 13 ++++++
+ .../yukigram/settings/hide_money_menu.h       |  5 +++
+ 11 files changed, 101 insertions(+), 19 deletions(-)
+ create mode 100644 Telegram/SourceFiles/yukigram/settings/hide_balance_pill.cpp
+ create mode 100644 Telegram/SourceFiles/yukigram/settings/hide_balance_pill.h
+ create mode 100644 Telegram/SourceFiles/yukigram/settings/hide_money_badge.cpp
+ create mode 100644 Telegram/SourceFiles/yukigram/settings/hide_money_badge.h
+ create mode 100644 Telegram/SourceFiles/yukigram/settings/hide_money_menu.cpp
+ create mode 100644 Telegram/SourceFiles/yukigram/settings/hide_money_menu.h
+
+diff --git a/Telegram/Resources/langs/yukigram/en.json b/Telegram/Resources/langs/yukigram/en.json
+index 709e6f43..e5525ae9 100644
+--- a/Telegram/Resources/langs/yukigram/en.json
++++ b/Telegram/Resources/langs/yukigram/en.json
+@@ -66,6 +66,8 @@
+     "optgroup/interface/desc": "",
+     "optgroup/info": "Information",
+     "optgroup/info/desc": "",
++    "optgroup/money": "Money",
++    "optgroup/money/desc": "",
+     "optgroup/dialogs": "Chat list",
+     "optgroup/dialogs/desc": "",
+     "optgroup/style": "Style",
+@@ -108,6 +110,12 @@
+     "opt/disable-animoji/desc": "",
+     "opt/stock-icon/name": "Use stock Telegram icon",
+     "opt/stock-icon/desc": "Use the original Telegram logo instead of the Yukigram one. Requires restart.",
++    "opt/hide-money-menu/name": "Hide Money in menu",
++    "opt/hide-money-menu/desc": "",
++    "opt/hide-money-new-badge/name": "Hide Money NEW badge",
++    "opt/hide-money-new-badge/desc": "",
++    "opt/hide-balance-pill/name": "Hide balance in profile",
++    "opt/hide-balance-pill/desc": "",
+     "opt/disable-swipe-next/name": "Disable swipe to next channel",
+     "opt/disable-swipe-next/desc": "",
+     "opt/disable-up-edit/name": "Disable edit by Up key",
+diff --git a/Telegram/Resources/langs/yukigram/ru.json b/Telegram/Resources/langs/yukigram/ru.json
+index 51cc9ddf..9b24eae2 100644
+--- a/Telegram/Resources/langs/yukigram/ru.json
++++ b/Telegram/Resources/langs/yukigram/ru.json
+@@ -72,6 +72,8 @@
+     "optgroup/interface/desc": "",
+     "optgroup/info": "Информация",
+     "optgroup/info/desc": "",
++    "optgroup/money": "Деньги",
++    "optgroup/money/desc": "",
+     "optgroup/dialogs": "Список чатов",
+     "optgroup/dialogs/desc": "",
+     "optgroup/style": "Стиль",
+@@ -114,6 +116,12 @@
+     "opt/disable-animoji/desc": "",
+     "opt/stock-icon/name": "Стоковая иконка Telegram",
+     "opt/stock-icon/desc": "Использовать оригинальный логотип Telegram вместо логотипа Yukigram. Требуется перезапуск.",
++    "opt/hide-money-menu/name": "Скрыть Money в меню",
++    "opt/hide-money-menu/desc": "",
++    "opt/hide-money-new-badge/name": "Скрыть плашку NEW у Money",
++    "opt/hide-money-new-badge/desc": "",
++    "opt/hide-balance-pill/name": "Скрыть баланс в профиле",
++    "opt/hide-balance-pill/desc": "",
+     "opt/disable-swipe-next/name": "Не переключать каналы свайпом",
+     "opt/disable-swipe-next/desc": "",
+     "opt/disable-up-edit/name": "Отключить редактирование по Up",
+diff --git a/Telegram/SourceFiles/info/profile/info_profile_balance_pill.cpp b/Telegram/SourceFiles/info/profile/info_profile_balance_pill.cpp
+index 351bd265..d9498c66 100644
+--- a/Telegram/SourceFiles/info/profile/info_profile_balance_pill.cpp
++++ b/Telegram/SourceFiles/info/profile/info_profile_balance_pill.cpp
+@@ -17,6 +17,7 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
+ #include "ui/painter.h"
+ #include "ui/ui_utility.h"
+ #include "wallet/wallet_fiat.h"
++#include "yukigram/settings/hide_balance_pill.h"
+ 
+ #include "styles/style_info_profile_top_bar.h"
+ 
+@@ -130,6 +131,10 @@ void BalancePill::paintContentAlone(QPainter &p) const {
+ }
+ 
+ void BalancePill::setContent(const QString &label, int64 balance) {
++	if (Yukigram::Settings::HideBalancePill->current()) {
++		hide();
++		return;
++	}
+ 	if (balance <= 0) {
+ 		if (!isHidden()) {
+ 			++_appearanceRevision;
+diff --git a/Telegram/SourceFiles/settings/sections/settings_yukigram.cpp b/Telegram/SourceFiles/settings/sections/settings_yukigram.cpp
+index 70225755..09bcb443 100644
+--- a/Telegram/SourceFiles/settings/sections/settings_yukigram.cpp
++++ b/Telegram/SourceFiles/settings/sections/settings_yukigram.cpp
+@@ -344,6 +344,7 @@ void BuildAudioReset(SectionBuilder &builder) {
+ const std::string_view Categories[] = {
+ 	"interface",
+ 	"info",
++	"money",
+ 	"dialogs",
+ 	"chat",
+ 	"style",
+diff --git a/Telegram/SourceFiles/window/window_main_menu.cpp b/Telegram/SourceFiles/window/window_main_menu.cpp
+index f63e72ec..f021ce43 100644
+--- a/Telegram/SourceFiles/window/window_main_menu.cpp
++++ b/Telegram/SourceFiles/window/window_main_menu.cpp
+@@ -33,6 +33,8 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
+ #include "info/info_memento.h"
+ #include "lang/lang_keys.h"
+ #include "yukigram/lang.h"
++#include "yukigram/settings/hide_money_badge.h"
++#include "yukigram/settings/hide_money_menu.h"
+ #include "main/main_account.h"
+ #include "main/main_app_config.h"
+ #include "main/main_domain.h"
+@@ -733,27 +735,31 @@ void MainMenu::setupMenu() {
+ 			controller->showPeerHistory(controller->session().user());
+ 		});
+ 		const auto session = &controller->session();
+-		const auto wallet = _menu->add(
+-			object_ptr<Ui::SlideWrap<Ui::SettingsButton>>(
+-				_menu,
+-				CreateButtonWithIcon(
++		if (!Yukigram::Settings::HideMoneyMenu->current()) {
++			const auto wallet = _menu->add(
++				object_ptr<Ui::SlideWrap<Ui::SettingsButton>>(
+ 					_menu,
++					CreateButtonWithIcon(
++						_menu,
++						tr::lng_wallet_menu(),
++						st::mainMenuButton,
++						{ &st::walletMenuIcon })));
++			if (!Yukigram::Settings::HideMoneyNewBadge->current()) {
++				Ui::NewBadge::AddAfterButtonText(
++					wallet->entity(),
+ 					tr::lng_wallet_menu(),
+-					st::mainMenuButton,
+-					{ &st::walletMenuIcon })));
+-		Ui::NewBadge::AddAfterButtonText(
+-			wallet->entity(),
+-			tr::lng_wallet_menu(),
+-			st::mainMenuButton);
+-		wallet->toggleOn(session->appConfig().value(
+-		) | rpl::map([=] {
+-			return session->appConfig().walletAvailable();
+-		}) | rpl::distinct_until_changed());
+-		wallet->finishAnimating();
+-		wallet->entity()->setClickedCallback([=] {
+-			controller->window().hideSettingsAndLayer();
+-			Wallet::ShowWallet(session);
+-		});
++					st::mainMenuButton);
++			}
++			wallet->toggleOn(session->appConfig().value(
++			) | rpl::map([=] {
++				return session->appConfig().walletAvailable();
++			}) | rpl::distinct_until_changed());
++			wallet->finishAnimating();
++			wallet->entity()->setClickedCallback([=] {
++				controller->window().hideSettingsAndLayer();
++				Wallet::ShowWallet(session);
++			});
++		}
+ 	} else {
+ 		addAction(
+ 			tr::lng_profile_add_contact(),
+diff --git a/Telegram/SourceFiles/yukigram/settings/hide_balance_pill.cpp b/Telegram/SourceFiles/yukigram/settings/hide_balance_pill.cpp
+new file mode 100644
+index 00000000..7aeb828a
+--- /dev/null
++++ b/Telegram/SourceFiles/yukigram/settings/hide_balance_pill.cpp
+@@ -0,0 +1,13 @@
++#include "yukigram/settings/hide_balance_pill.h"
++#include "yukigram/options.h"
++
++namespace Yukigram::Settings {
++
++rpl::variable<bool> *HideBalancePill = Yukigram::Options::make<bool>(kOptionHideBalancePill, {
++	.keywords = { u"yukigram"_q, u"balance"_q, u"money"_q, u"profile"_q },
++	.category = "money",
++});
++
++const char kOptionHideBalancePill[] = "hide-balance-pill";
++
++}
+diff --git a/Telegram/SourceFiles/yukigram/settings/hide_balance_pill.h b/Telegram/SourceFiles/yukigram/settings/hide_balance_pill.h
+new file mode 100644
+index 00000000..2833fdf7
+--- /dev/null
++++ b/Telegram/SourceFiles/yukigram/settings/hide_balance_pill.h
+@@ -0,0 +1,5 @@
++#include "rpl/rpl.h"
++namespace Yukigram::Settings {
++extern rpl::variable<bool> *HideBalancePill;
++extern const char kOptionHideBalancePill[];
++}
+diff --git a/Telegram/SourceFiles/yukigram/settings/hide_money_badge.cpp b/Telegram/SourceFiles/yukigram/settings/hide_money_badge.cpp
+new file mode 100644
+index 00000000..797cb87f
+--- /dev/null
++++ b/Telegram/SourceFiles/yukigram/settings/hide_money_badge.cpp
+@@ -0,0 +1,13 @@
++#include "yukigram/settings/hide_money_badge.h"
++#include "yukigram/options.h"
++
++namespace Yukigram::Settings {
++
++rpl::variable<bool> *HideMoneyNewBadge = Yukigram::Options::make<bool>(kOptionHideMoneyNewBadge, {
++	.keywords = { u"yukigram"_q, u"money"_q, u"wallet"_q, u"badge"_q, u"new"_q },
++	.category = "money",
++});
++
++const char kOptionHideMoneyNewBadge[] = "hide-money-new-badge";
++
++}
+diff --git a/Telegram/SourceFiles/yukigram/settings/hide_money_badge.h b/Telegram/SourceFiles/yukigram/settings/hide_money_badge.h
+new file mode 100644
+index 00000000..745f52db
+--- /dev/null
++++ b/Telegram/SourceFiles/yukigram/settings/hide_money_badge.h
+@@ -0,0 +1,5 @@
++#include "rpl/rpl.h"
++namespace Yukigram::Settings {
++extern rpl::variable<bool> *HideMoneyNewBadge;
++extern const char kOptionHideMoneyNewBadge[];
++}
+diff --git a/Telegram/SourceFiles/yukigram/settings/hide_money_menu.cpp b/Telegram/SourceFiles/yukigram/settings/hide_money_menu.cpp
+new file mode 100644
+index 00000000..aa052246
+--- /dev/null
++++ b/Telegram/SourceFiles/yukigram/settings/hide_money_menu.cpp
+@@ -0,0 +1,13 @@
++#include "yukigram/settings/hide_money_menu.h"
++#include "yukigram/options.h"
++
++namespace Yukigram::Settings {
++
++rpl::variable<bool> *HideMoneyMenu = Yukigram::Options::make<bool>(kOptionHideMoneyMenu, {
++	.keywords = { u"yukigram"_q, u"money"_q, u"wallet"_q, u"menu"_q },
++	.category = "money",
++});
++
++const char kOptionHideMoneyMenu[] = "hide-money-menu";
++
++}
+diff --git a/Telegram/SourceFiles/yukigram/settings/hide_money_menu.h b/Telegram/SourceFiles/yukigram/settings/hide_money_menu.h
+new file mode 100644
+index 00000000..315b1f9e
+--- /dev/null
++++ b/Telegram/SourceFiles/yukigram/settings/hide_money_menu.h
+@@ -0,0 +1,5 @@
++#include "rpl/rpl.h"
++namespace Yukigram::Settings {
++extern rpl::variable<bool> *HideMoneyMenu;
++extern const char kOptionHideMoneyMenu[];
++}

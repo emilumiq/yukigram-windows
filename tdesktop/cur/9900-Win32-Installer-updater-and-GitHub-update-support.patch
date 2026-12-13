@@ -1,24 +1,34 @@
-From 2f7c4040086858bdb9d9475165a711fdebddfba2 Mon Sep 17 00:00:00 2001
+From cb3defb6083abca26949e230dc9f24d53ec922a1 Mon Sep 17 00:00:00 2001
 From: emilumiq <emilumiq@gmail.com>
 Date: Sun, 13 Dec 2026 10:49:55 +0200
 Subject: [PATCH] (Win32) Installer, updater and GitHub update support
 
 ---
- Telegram/CMakeLists.txt                       |  21 +++++++++------
+ Telegram/CMakeLists.txt                       |  21 +++++++-----
+ .../Resources/art/yukigram-wizard-small.png   | Bin 0 -> 10937 bytes
  Telegram/Resources/art/yukigram.ico           | Bin 0 -> 370070 bytes
+ Telegram/Resources/art/yukigram.svg           |  10 ++++--
+ Telegram/Resources/langs/yukigram/en.json     |   2 ++
+ Telegram/Resources/langs/yukigram/ru.json     |   2 ++
  Telegram/Resources/update/manifest.min.json   |   2 +-
  Telegram/Resources/update/manifest.sig        | Bin 64 -> 64 bytes
  Telegram/Resources/update/root-public.pem     |   2 +-
- Telegram/Resources/winrc/Telegram.rc          |   8 +++---
- Telegram/Resources/winrc/Updater.rc           |   6 ++---
- Telegram/SourceFiles/core/application.cpp     |  24 +++++++++++++++++
+ Telegram/Resources/winrc/Telegram.rc          |   8 ++---
+ Telegram/Resources/winrc/Updater.rc           |   6 ++--
+ Telegram/SourceFiles/core/application.cpp     |  24 ++++++++++++++
  Telegram/SourceFiles/core/update_checker.cpp  |   2 +-
  Telegram/SourceFiles/core/version.h           |   2 +-
  Telegram/SourceFiles/storage/localstorage.cpp |   2 +-
- Telegram/build/prepare/prepare.py             |   6 ++++-
- Telegram/build/setup.iss                      |  25 +++++++++---------
- 13 files changed, 66 insertions(+), 34 deletions(-)
+ Telegram/SourceFiles/window/main_window.cpp   |   5 ++-
+ .../yukigram/settings/stock_icon.cpp          |  14 ++++++++
+ .../yukigram/settings/stock_icon.h            |   5 +++
+ Telegram/build/prepare/prepare.py             |   6 +++-
+ Telegram/build/setup.iss                      |  31 +++++++++---------
+ 20 files changed, 105 insertions(+), 39 deletions(-)
+ create mode 100644 Telegram/Resources/art/yukigram-wizard-small.png
  create mode 100644 Telegram/Resources/art/yukigram.ico
+ create mode 100644 Telegram/SourceFiles/yukigram/settings/stock_icon.cpp
+ create mode 100644 Telegram/SourceFiles/yukigram/settings/stock_icon.h
 
 diff --git a/Telegram/CMakeLists.txt b/Telegram/CMakeLists.txt
 index cd0c60bb..1b31b688 100644
@@ -75,6 +85,225 @@ index cd0c60bb..1b31b688 100644
      configure_file("../lib/xdg/io.github.yukigram.service" "${CMAKE_CURRENT_BINARY_DIR}/${YUKIGRAM_APP_ID}.service" @ONLY)
      configure_file("../lib/xdg/io.github.yukigram.metainfo.xml" "${CMAKE_CURRENT_BINARY_DIR}/${YUKIGRAM_APP_ID}.metainfo.xml" @ONLY)
      generate_appstream_changelog(Telegram "${CMAKE_SOURCE_DIR}/changelog.txt" "${CMAKE_CURRENT_BINARY_DIR}/${YUKIGRAM_APP_ID}.metainfo.xml")
+diff --git a/Telegram/Resources/art/yukigram-wizard-small.png b/Telegram/Resources/art/yukigram-wizard-small.png
+new file mode 100644
+index 0000000000000000000000000000000000000000..451dbf505ac32285cae1a4f749a54c7a1c6e4f97
+GIT binary patch
+literal 10937
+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
+
+literal 0
+HcmV?d00001
+
 diff --git a/Telegram/Resources/art/yukigram.ico b/Telegram/Resources/art/yukigram.ico
 new file mode 100644
 index 0000000000000000000000000000000000000000..fbdad654c02f311b114516ef5aa00a8d7e9bed40
@@ -759,6 +988,51 @@ LZNfubjnMXgWX5J3
 literal 0
 HcmV?d00001
 
+diff --git a/Telegram/Resources/art/yukigram.svg b/Telegram/Resources/art/yukigram.svg
+index e9ddc949..75b711bf 100644
+--- a/Telegram/Resources/art/yukigram.svg
++++ b/Telegram/Resources/art/yukigram.svg
+@@ -1,6 +1,12 @@
+ <?xml version="1.0" encoding="utf-8"?>
+ <!-- Based on https://openclipart.org/detail/248175/paperplane -->
+ <svg version="1.1" xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 16 16">
+-    <circle cx="8" cy="8" r="7.5" fill="#111" />
+-    <path d="M2,8.625l2.5,0.9375L5.75,13l1.788-2.3875L10.75,11.75l1.25-8.75L2,8.625zM6.481,10.15l-0.5725,1.553l-0.6787-1.9487l5.251-4.769L6.481,10.15z" fill="#eee" />
++    <defs>
++        <linearGradient id="g" x1="0" y1="0" x2="1" y2="1">
++            <stop offset="0" stop-color="#81C36F"/>
++            <stop offset="1" stop-color="#68AA56"/>
++        </linearGradient>
++    </defs>
++    <circle cx="8" cy="8" r="7.5" fill="url(#g)"/>
++    <path d="M2,8.625l2.5,0.9375L5.75,13l1.788-2.3875L10.75,11.75l1.25-8.75L2,8.625zM6.481,10.15l-0.5725,1.553l-0.6787-1.9487l5.251-4.769L6.481,10.15z" fill="#eee"/>
+ </svg>
+diff --git a/Telegram/Resources/langs/yukigram/en.json b/Telegram/Resources/langs/yukigram/en.json
+index fde4aad7..709e6f43 100644
+--- a/Telegram/Resources/langs/yukigram/en.json
++++ b/Telegram/Resources/langs/yukigram/en.json
+@@ -106,6 +106,8 @@
+     "opt/custom-emoji-size/desc": "112: default\n128: previous Yukigram default\n256: pixel perfect",
+     "opt/disable-animoji/name": "Disable animated big emoji",
+     "opt/disable-animoji/desc": "",
++    "opt/stock-icon/name": "Use stock Telegram icon",
++    "opt/stock-icon/desc": "Use the original Telegram logo instead of the Yukigram one. Requires restart.",
+     "opt/disable-swipe-next/name": "Disable swipe to next channel",
+     "opt/disable-swipe-next/desc": "",
+     "opt/disable-up-edit/name": "Disable edit by Up key",
+diff --git a/Telegram/Resources/langs/yukigram/ru.json b/Telegram/Resources/langs/yukigram/ru.json
+index 81b5c0bc..51cc9ddf 100644
+--- a/Telegram/Resources/langs/yukigram/ru.json
++++ b/Telegram/Resources/langs/yukigram/ru.json
+@@ -112,6 +112,8 @@
+     "opt/custom-emoji-size/desc": "112 — по умолчанию\n128 — прошлые версии Yukigram\n256 — pixel perfect",
+     "opt/disable-animoji/name": "Отключить анимодзи",
+     "opt/disable-animoji/desc": "",
++    "opt/stock-icon/name": "Стоковая иконка Telegram",
++    "opt/stock-icon/desc": "Использовать оригинальный логотип Telegram вместо логотипа Yukigram. Требуется перезапуск.",
+     "opt/disable-swipe-next/name": "Не переключать каналы свайпом",
+     "opt/disable-swipe-next/desc": "",
+     "opt/disable-up-edit/name": "Отключить редактирование по Up",
 diff --git a/Telegram/Resources/update/manifest.min.json b/Telegram/Resources/update/manifest.min.json
 index c7e2beb0..3a46950e 100644
 --- a/Telegram/Resources/update/manifest.min.json
@@ -916,6 +1190,60 @@ index 96dbd161..ddab0812 100644
  }
  
  void writeAutoupdatePrefix(const QString &prefix) {
+diff --git a/Telegram/SourceFiles/window/main_window.cpp b/Telegram/SourceFiles/window/main_window.cpp
+index 083f97b7..b9c5c8e9 100644
+--- a/Telegram/SourceFiles/window/main_window.cpp
++++ b/Telegram/SourceFiles/window/main_window.cpp
+@@ -48,6 +48,7 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
+ #include "window/window_saved_windows.h"
+ #include "window/window_separate_id.h"
+ #include "window/window_session_controller.h"
++#include "yukigram/settings/stock_icon.h"
+ 
+ #include "styles/style_dialogs.h" // ChildSkip().x() for new child windows.
+ #include "styles/style_window.h"
+@@ -147,7 +148,9 @@ const char kOptionNewWindowsSizeAsFirst[] = "new-windows-size-as-first";
+ const char kOptionDisableTouchbar[] = "touchbar-disabled";
+ 
+ const QImage &Logo() {
+-	static const auto result = QIcon(u":/gui/art/yukigram.svg"_q).pixmap(QSize(256, 256)).toImage();
++	static const auto result = Yukigram::Settings::StockIcon->current()
++		? LogoNoMargin()
++		: QIcon(u":/gui/art/yukigram.svg"_q).pixmap(QSize(256, 256)).toImage();
+ 	return result;
+ }
+ 
+diff --git a/Telegram/SourceFiles/yukigram/settings/stock_icon.cpp b/Telegram/SourceFiles/yukigram/settings/stock_icon.cpp
+new file mode 100644
+index 00000000..4736eb7a
+--- /dev/null
++++ b/Telegram/SourceFiles/yukigram/settings/stock_icon.cpp
+@@ -0,0 +1,14 @@
++#include "yukigram/settings/stock_icon.h"
++#include "yukigram/options.h"
++
++namespace Yukigram::Settings {
++
++rpl::variable<bool> *StockIcon = Yukigram::Options::make<bool>(kOptionStockIcon, {
++	.keywords = { u"yukigram"_q, u"icon"_q, u"stock"_q, u"telegram"_q },
++	.category = "interface",
++	.restartRequired = true,
++});
++
++const char kOptionStockIcon[] = "stock-icon";
++
++}
+diff --git a/Telegram/SourceFiles/yukigram/settings/stock_icon.h b/Telegram/SourceFiles/yukigram/settings/stock_icon.h
+new file mode 100644
+index 00000000..402cce0b
+--- /dev/null
++++ b/Telegram/SourceFiles/yukigram/settings/stock_icon.h
+@@ -0,0 +1,5 @@
++#include "rpl/rpl.h"
++namespace Yukigram::Settings {
++extern rpl::variable<bool> *StockIcon;
++extern const char kOptionStockIcon[];
++}
 diff --git a/Telegram/build/prepare/prepare.py b/Telegram/build/prepare/prepare.py
 index d71ecbf2..146a8747 100644
 --- a/Telegram/build/prepare/prepare.py
@@ -948,7 +1276,7 @@ index d71ecbf2..146a8747 100644
      buildOneArch() {
          cargo rustc --lib --release \\
 diff --git a/Telegram/build/setup.iss b/Telegram/build/setup.iss
-index 81df908a..a365f169 100644
+index 81df908a..5b05c171 100644
 --- a/Telegram/build/setup.iss
 +++ b/Telegram/build/setup.iss
 @@ -1,9 +1,9 @@
@@ -967,19 +1295,20 @@ index 81df908a..a365f169 100644
  #define CurrentYear GetDateTimeString('yyyy','','')
  
  [Setup]
-@@ -22,9 +22,9 @@ DefaultDirName={userappdata}\{#MyAppName}
+@@ -22,9 +22,10 @@ DefaultDirName={userappdata}\{#MyAppName}
  DefaultGroupName={#MyAppName}
  AllowNoIcons=yes
  OutputDir={#ReleasePath}
 -SetupIconFile={#SourcePath}..\Resources\art\icon256.ico
 +SetupIconFile={#SourcePath}..\Resources\art\yukigram.ico
++WizardSmallImageFile={#SourcePath}..\Resources\art\yukigram-wizard-small.png
  UninstallDisplayName={#MyAppName}
 -UninstallDisplayIcon={app}\Telegram.exe
 +UninstallDisplayIcon={app}\yukigram.exe
  Compression=lzma
  SolidCompression=yes
  DisableStartupPrompt=yes
-@@ -34,15 +34,14 @@ CloseApplications=force
+@@ -34,15 +35,14 @@ CloseApplications=force
  DisableDirPage=no
  DisableProgramGroupPage=no
  WizardStyle=modern
@@ -998,7 +1327,7 @@ index 81df908a..a365f169 100644
    #endif
  #endif
  OutputBaseFilename={#MyOutputBaseFilename}
-@@ -78,7 +77,7 @@ Name: "ua";      MessagesFile: "compiler:Languages\Ukrainian.isl"
+@@ -78,18 +78,19 @@ Name: "ua";      MessagesFile: "compiler:Languages\Ukrainian.isl"
  Name: "desktopicon"; Description: "{cm:CreateDesktopIcon}"; GroupDescription: "{cm:AdditionalIcons}"
  
  [Files]
@@ -1007,3 +1336,17 @@ index 81df908a..a365f169 100644
  Source: "{#ReleasePath}\Updater.exe"; DestDir: "{app}"; Flags: ignoreversion
  Source: "{#ReleasePath}\{#ModulesFolder}\TelegramWidgetHelper.exe"; DestDir: "{app}\{#ModulesFolder}"; Flags: ignoreversion
  #if MyBuildTarget != "winarm"
+ Source: "{#ReleasePath}\{#ModulesFolder}\d3d\d3dcompiler_47.dll"; DestDir: "{app}\{#ModulesFolder}\d3d"; Flags: ignoreversion
+ #endif
++Source: "{#ReleasePath}\yukigram.ico"; DestDir: "{app}"; Flags: ignoreversion
+ ; NOTE: Don't use "Flags: ignoreversion" on any shared system files
+ 
+ [Icons]
+-Name: "{group}\{#MyAppShortName}"; Filename: "{app}\{#MyAppExeName}"
++Name: "{group}\{#MyAppShortName}"; Filename: "{app}\{#MyAppExeName}"; IconFilename: "{app}\yukigram.ico"
+ Name: "{group}\{cm:UninstallProgram,{#MyAppShortName}}"; Filename: "{uninstallexe}"
+-Name: "{userdesktop}\{#MyAppShortName}"; Filename: "{app}\{#MyAppExeName}"; Tasks: desktopicon
++Name: "{userdesktop}\{#MyAppShortName}"; Filename: "{app}\{#MyAppExeName}"; IconFilename: "{app}\yukigram.ico"; Tasks: desktopicon
+ 
+ [Run]
+ Filename: "{app}\{#MyAppExeName}"; Description: "{cm:LaunchProgram,{#StringChange(MyAppShortName, '&', '&&')}}"; Flags: nowait postinstall skipifsilent

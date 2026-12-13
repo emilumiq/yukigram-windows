@@ -1,0 +1,191 @@
+From 737987e54de35552368553278aaf928b6a129827 Mon Sep 17 00:00:00 2001
+From: emilumiq <emilumiq@gmail.com>
+Date: Sun, 13 Dec 2026 12:32:19 +0200
+Subject: [PATCH] (Dialogs) Hide stories tray and story highlights
+
+---
+ Telegram/Resources/langs/yukigram/en.json           |  4 ++++
+ Telegram/Resources/langs/yukigram/ru.json           |  4 ++++
+ .../dialogs/dialogs_inner_widget_accessibility.cpp  |  3 ++-
+ Telegram/SourceFiles/dialogs/dialogs_row.cpp        | 12 +++++++-----
+ Telegram/SourceFiles/dialogs/dialogs_widget.cpp     |  4 +++-
+ .../yukigram/settings/hide_stories_highlights.cpp   | 13 +++++++++++++
+ .../yukigram/settings/hide_stories_highlights.h     |  5 +++++
+ .../yukigram/settings/hide_stories_tray.cpp         | 13 +++++++++++++
+ .../yukigram/settings/hide_stories_tray.h           |  5 +++++
+ 9 files changed, 56 insertions(+), 7 deletions(-)
+ create mode 100644 Telegram/SourceFiles/yukigram/settings/hide_stories_highlights.cpp
+ create mode 100644 Telegram/SourceFiles/yukigram/settings/hide_stories_highlights.h
+ create mode 100644 Telegram/SourceFiles/yukigram/settings/hide_stories_tray.cpp
+ create mode 100644 Telegram/SourceFiles/yukigram/settings/hide_stories_tray.h
+
+diff --git a/Telegram/Resources/langs/yukigram/en.json b/Telegram/Resources/langs/yukigram/en.json
+index e5525ae9..c325e6a0 100644
+--- a/Telegram/Resources/langs/yukigram/en.json
++++ b/Telegram/Resources/langs/yukigram/en.json
+@@ -116,6 +116,10 @@
+     "opt/hide-money-new-badge/desc": "",
+     "opt/hide-balance-pill/name": "Hide balance in profile",
+     "opt/hide-balance-pill/desc": "",
++    "opt/hide-stories-tray/name": "Hide stories tray",
++    "opt/hide-stories-tray/desc": "Hide the stories tray above the chat list.",
++    "opt/hide-stories-highlights/name": "Hide story highlights in chat list",
++    "opt/hide-stories-highlights/desc": "Do not highlight chats with active stories in the chat list, including Archived chats.",
+     "opt/disable-swipe-next/name": "Disable swipe to next channel",
+     "opt/disable-swipe-next/desc": "",
+     "opt/disable-up-edit/name": "Disable edit by Up key",
+diff --git a/Telegram/Resources/langs/yukigram/ru.json b/Telegram/Resources/langs/yukigram/ru.json
+index 9b24eae2..bd3804a4 100644
+--- a/Telegram/Resources/langs/yukigram/ru.json
++++ b/Telegram/Resources/langs/yukigram/ru.json
+@@ -122,6 +122,10 @@
+     "opt/hide-money-new-badge/desc": "",
+     "opt/hide-balance-pill/name": "Скрыть баланс в профиле",
+     "opt/hide-balance-pill/desc": "",
++    "opt/hide-stories-tray/name": "Скрыть ленту историй",
++    "opt/hide-stories-tray/desc": "Скрыть ленту историй над списком чатов.",
++    "opt/hide-stories-highlights/name": "Скрыть подсветку историй в чатах",
++    "opt/hide-stories-highlights/desc": "Не подсвечивать чаты с активными историями в списке, включая «Архив».",
+     "opt/disable-swipe-next/name": "Не переключать каналы свайпом",
+     "opt/disable-swipe-next/desc": "",
+     "opt/disable-up-edit/name": "Отключить редактирование по Up",
+diff --git a/Telegram/SourceFiles/dialogs/dialogs_inner_widget_accessibility.cpp b/Telegram/SourceFiles/dialogs/dialogs_inner_widget_accessibility.cpp
+index 94d31b9d..46153021 100644
+--- a/Telegram/SourceFiles/dialogs/dialogs_inner_widget_accessibility.cpp
++++ b/Telegram/SourceFiles/dialogs/dialogs_inner_widget_accessibility.cpp
+@@ -28,6 +28,7 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
+ #include "lang/lang_keys.h"
+ #include "main/main_session.h"
+ #include "ui/text/format_values.h"
++#include "yukigram/settings/hide_stories_highlights.h"
+ 
+ namespace Dialogs {
+ namespace {
+@@ -519,7 +520,7 @@ QString SubItemValue(
+ 		return {};
+ 	}
+ 	case SubItem::Stories: {
+-		if (peer->hasActiveStories()) {
++		if (!Yukigram::Settings::HideStoriesHighlights->current() && peer->hasActiveStories()) {
+ 			if (peer->hasUnreadStories()) {
+ 				const auto source = peer->owner().stories().source(
+ 					peer->id);
+diff --git a/Telegram/SourceFiles/dialogs/dialogs_row.cpp b/Telegram/SourceFiles/dialogs/dialogs_row.cpp
+index 28aa6f2a..61b1fc48 100644
+--- a/Telegram/SourceFiles/dialogs/dialogs_row.cpp
++++ b/Telegram/SourceFiles/dialogs/dialogs_row.cpp
+@@ -20,6 +20,7 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
+ #include "dialogs/ui/dialogs_video_userpic.h"
+ #include "dialogs/dialogs_entry.h"
+ #include "yukigram/settings/compact_chat_list.h"
++#include "yukigram/settings/hide_stories_highlights.h"
+ #include "history/history.h"
+ #include "history/history_item.h"
+ #include "lang/lang_keys.h"
+@@ -744,11 +745,12 @@ void Row::paintUserpic(
+ 		? ((peer->isUser() || peer->isChannel()) ? peer : nullptr)
+ 		: nullptr;
+ 	const auto storiesFolder = peer ? nullptr : _id.folder();
+-	const auto storiesHas = storiesPeer
+-		? storiesPeer->hasActiveStories()
+-		: storiesFolder
+-		? (storiesFolder->storiesCount() > 0)
+-		: false;
++	const auto storiesHas = !Yukigram::Settings::HideStoriesHighlights->current()
++		&& (storiesPeer
++			? storiesPeer->hasActiveStories()
++			: storiesFolder
++			? (storiesFolder->storiesCount() > 0)
++			: false);
+ 	if (!cornerBadgeShown && !storiesHas) {
+ 		BasicRow::paintUserpic(p, entry, peer, videoUserpic, context, false);
+ 		if (!peer || !_cornerBadgeShown) {
+diff --git a/Telegram/SourceFiles/dialogs/dialogs_widget.cpp b/Telegram/SourceFiles/dialogs/dialogs_widget.cpp
+index 275dcf47..24106ce2 100644
+--- a/Telegram/SourceFiles/dialogs/dialogs_widget.cpp
++++ b/Telegram/SourceFiles/dialogs/dialogs_widget.cpp
+@@ -42,6 +42,7 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
+ #include "dialogs/ui/dialogs_bottom_button.h"
+ #include "dialogs/ui/dialogs_stories_content.h"
+ #include "dialogs/ui/dialogs_stories_list.h"
++#include "yukigram/settings/hide_stories_tray.h"
+ #include "dialogs/ui/dialogs_suggestions.h"
+ #include "dialogs/ui/dialogs_top_bar_suggestion_content.h"
+ #include "dialogs/dialogs_inner_widget.h"
+@@ -254,7 +255,7 @@ Widget::Widget(
+ , _chatsFilterForTopBarSuggestion(controller->activeChatsFilterCurrent())
+ , _scroll(this)
+ , _scrollToTop(_scroll, st::dialogsToUp)
+-, _stories((_layout != Layout::Child)
++, _stories((_layout != Layout::Child && !Yukigram::Settings::HideStoriesTray->current())
+ 	? std::make_unique<Stories::List>(
+ 		this,
+ 		st::dialogsStoriesList,
+@@ -4590,6 +4591,7 @@ void Widget::updateTopBarActionsVisibility(anim::type animated) {
+ 			&& _scroll->position().overscroll
+ 				< -st::dialogsFilterSkip);
+ 	const auto storyHiddenInstant = hiddenInstant
++		|| Yukigram::Settings::HideStoriesTray->current()
+ 		|| !_stories
+ 		|| hasStories
+ 		|| !session().data().stories().sourcesKnown(
+diff --git a/Telegram/SourceFiles/yukigram/settings/hide_stories_highlights.cpp b/Telegram/SourceFiles/yukigram/settings/hide_stories_highlights.cpp
+new file mode 100644
+index 00000000..c43000cf
+--- /dev/null
++++ b/Telegram/SourceFiles/yukigram/settings/hide_stories_highlights.cpp
+@@ -0,0 +1,13 @@
++#include "yukigram/settings/hide_stories_highlights.h"
++#include "yukigram/options.h"
++
++namespace Yukigram::Settings {
++
++rpl::variable<bool> *HideStoriesHighlights = Yukigram::Options::make<bool>(kOptionHideStoriesHighlights, {
++	.keywords = { u"yukigram"_q, u"stories"_q, u"highlight"_q, u"hide"_q },
++	.category = "dialogs",
++});
++
++const char kOptionHideStoriesHighlights[] = "hide-stories-highlights";
++
++}
+diff --git a/Telegram/SourceFiles/yukigram/settings/hide_stories_highlights.h b/Telegram/SourceFiles/yukigram/settings/hide_stories_highlights.h
+new file mode 100644
+index 00000000..7c45efda
+--- /dev/null
++++ b/Telegram/SourceFiles/yukigram/settings/hide_stories_highlights.h
+@@ -0,0 +1,5 @@
++#include "rpl/rpl.h"
++namespace Yukigram::Settings {
++extern rpl::variable<bool> *HideStoriesHighlights;
++extern const char kOptionHideStoriesHighlights[];
++}
+diff --git a/Telegram/SourceFiles/yukigram/settings/hide_stories_tray.cpp b/Telegram/SourceFiles/yukigram/settings/hide_stories_tray.cpp
+new file mode 100644
+index 00000000..10e314ae
+--- /dev/null
++++ b/Telegram/SourceFiles/yukigram/settings/hide_stories_tray.cpp
+@@ -0,0 +1,13 @@
++#include "yukigram/settings/hide_stories_tray.h"
++#include "yukigram/options.h"
++
++namespace Yukigram::Settings {
++
++rpl::variable<bool> *HideStoriesTray = Yukigram::Options::make<bool>(kOptionHideStoriesTray, {
++	.keywords = { u"yukigram"_q, u"stories"_q, u"tray"_q, u"hide"_q },
++	.category = "dialogs",
++});
++
++const char kOptionHideStoriesTray[] = "hide-stories-tray";
++
++}
+diff --git a/Telegram/SourceFiles/yukigram/settings/hide_stories_tray.h b/Telegram/SourceFiles/yukigram/settings/hide_stories_tray.h
+new file mode 100644
+index 00000000..8aa6d692
+--- /dev/null
++++ b/Telegram/SourceFiles/yukigram/settings/hide_stories_tray.h
+@@ -0,0 +1,5 @@
++#include "rpl/rpl.h"
++namespace Yukigram::Settings {
++extern rpl::variable<bool> *HideStoriesTray;
++extern const char kOptionHideStoriesTray[];
++}
