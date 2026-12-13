@@ -7,7 +7,7 @@ on:
   workflow_dispatch:
     inputs:
       tag:
-        description: "Yukigram tag to build, e.g. v7.4.7.1"
+        description: "Yukigram tag to build, e.g. v7.4.7.1, or latest / latest-beta"
         required: true
         type: string
       publish:
@@ -39,9 +39,33 @@ jobs:
         env:
           INPUT_TAG: ${{ inputs.tag || github.ref_name }}
         run: |
-          $rawTag = $env:INPUT_TAG
+          $rawTag = $env:INPUT_TAG.Trim()
+          if ($rawTag -eq 'latest' -or $rawTag -eq 'latest-beta') {
+            $pattern = if ($rawTag -eq 'latest') {
+              '^refs/tags/v\d+\.\d+\.\d+\.\d+$'
+            } else {
+              '^refs/tags/v\d+\.\d+\.\d+\.\d+-(rc|beta|alpha)\.\d+$'
+            }
+            $remote = "https://github.com/$env:GITHUB_REPOSITORY.git"
+            $candidates = git ls-remote --tags $remote |
+              ForEach-Object { ($_ -split '\s+')[1] } |
+              Where-Object { $_ -match $pattern } |
+              ForEach-Object { $_ -replace '^refs/tags/', '' } |
+              Sort-Object -Unique
+            if (-not $candidates) { throw "No tag matching '$rawTag' found in $env:GITHUB_REPOSITORY" }
+            $parsed = $candidates | ForEach-Object {
+              $m = [regex]::Match($_, '^v(\d+)\.(\d+)\.(\d+)\.(\d+)(?:-(\w+)\.(\d+))?$')
+              [pscustomobject]@{
+                Tag = $_
+                Core = [version]"$($m.Groups[1].Value).$($m.Groups[2].Value).$($m.Groups[3].Value).$($m.Groups[4].Value)"
+                Pre = if ($m.Groups[6].Success) { [int]$m.Groups[6].Value } else { 0 }
+              }
+            }
+            $rawTag = ($parsed | Sort-Object Core, Pre | Select-Object -Last 1).Tag
+            "Resolved '$env:INPUT_TAG' to $rawTag"
+          }
           if ($rawTag -notmatch '^v(\d+)\.(\d+)\.(\d+)\.(\d+)(-(rc|beta|alpha)\.(\d+))?$') {
-            throw "Expected a Yukigram tag like v7.4.7.1 or v7.4.7.1-rc.1, got '$rawTag'. Push a version tag or run via workflow_dispatch with a tag input."
+            throw "Expected a Yukigram tag like v7.4.7.1 or v7.4.7.1-rc.1, or 'latest' / 'latest-beta', got '$rawTag'. Push a version tag or run via workflow_dispatch with a tag input."
           }
           $major = [int]$Matches[1]
           $minor = [int]$Matches[2]
