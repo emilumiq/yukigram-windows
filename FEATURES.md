@@ -36,6 +36,12 @@ without these.
 
 These are placed under `(Yukigram)` category.
 
+## Windows support
+
+- Installer, updater and GitHub update support
+
+These are placed under `(Win32)` category.
+
 ## Fixes of various bugs
 
 - Disable D-Bus activation

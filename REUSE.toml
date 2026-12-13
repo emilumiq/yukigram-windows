@@ -176,6 +176,20 @@ SPDX-FileCopyrightText = "npins contributors <https://github.com/andir/npins>"
 
 [[annotations]]
 path = [
+    "tdesktop/cur/*-Win32-Installer-updater-and-GitHub-update-support.patch",
+]
+SPDX-License-Identifier = "GPL-3.0-or-later WITH LicenseRef-sqlitestudio-OpenSSL-exception"
+SPDX-FileCopyrightText = "emilumiq <https://github.com/emilumiq/yukigram-windows>"
+
+[[annotations]]
+path = [
+    "updates/current6",
+]
+SPDX-License-Identifier = "CC0-1.0"
+SPDX-FileCopyrightText = "none"
+
+[[annotations]]
+path = [
     ".github/ISSUE_TEMPLATE/*.yml",
     ".github/workflows/*.yml",
     "flatpak/io.github.yukigram.yml",
