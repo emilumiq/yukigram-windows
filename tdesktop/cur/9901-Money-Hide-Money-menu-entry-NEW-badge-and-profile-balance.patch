@@ -1,4 +1,4 @@
-From ecfbfdcf6db062fcbc89f9276d7bc61e8f2b63f8 Mon Sep 17 00:00:00 2001
+From 6d356165fa79f573a1c425ad86b7150177709bc8 Mon Sep 17 00:00:00 2001
 From: emilumiq <emilumiq@gmail.com>
 Date: Sun, 13 Dec 2026 12:31:18 +0200
 Subject: [PATCH] (Money) Hide Money menu entry, NEW badge and profile balance
@@ -7,7 +7,7 @@ Subject: [PATCH] (Money) Hide Money menu entry, NEW badge and profile balance
  Telegram/Resources/langs/yukigram/en.json     |  8 ++++
  Telegram/Resources/langs/yukigram/ru.json     |  8 ++++
  .../profile/info_profile_balance_pill.cpp     |  5 +++
- .../settings/sections/settings_yukigram.cpp   | 18 ++++++++
+ .../settings/sections/settings_yukigram.cpp   | 27 +++++++++++-
  .../SourceFiles/window/window_main_menu.cpp   | 44 +++++++++++--------
  .../yukigram/settings/hide_balance_pill.cpp   | 13 ++++++
  .../yukigram/settings/hide_balance_pill.h     |  5 +++
@@ -15,7 +15,7 @@ Subject: [PATCH] (Money) Hide Money menu entry, NEW badge and profile balance
  .../yukigram/settings/hide_money_badge.h      |  5 +++
  .../yukigram/settings/hide_money_menu.cpp     | 13 ++++++
  .../yukigram/settings/hide_money_menu.h       |  5 +++
- 11 files changed, 118 insertions(+), 19 deletions(-)
+ 11 files changed, 126 insertions(+), 20 deletions(-)
  create mode 100644 Telegram/SourceFiles/yukigram/settings/hide_balance_pill.cpp
  create mode 100644 Telegram/SourceFiles/yukigram/settings/hide_balance_pill.h
  create mode 100644 Telegram/SourceFiles/yukigram/settings/hide_money_badge.cpp
@@ -99,7 +99,7 @@ index 351bd265..d9498c66 100644
  		if (!isHidden()) {
  			++_appearanceRevision;
 diff --git a/Telegram/SourceFiles/settings/sections/settings_yukigram.cpp b/Telegram/SourceFiles/settings/sections/settings_yukigram.cpp
-index 70225755..630b88bc 100644
+index 70225755..e52fadd1 100644
 --- a/Telegram/SourceFiles/settings/sections/settings_yukigram.cpp
 +++ b/Telegram/SourceFiles/settings/sections/settings_yukigram.cpp
 @@ -10,9 +10,12 @@
@@ -115,7 +115,20 @@ index 70225755..630b88bc 100644
  #include "ui/ui_utility.h"
  #include "ui/toast/toast.h"
  #include "ui/widgets/buttons.h"
-@@ -309,6 +312,20 @@ void BuildRow(SectionBuilder &builder, Yukigram::Options::Option<T> &o) {
+@@ -169,7 +172,11 @@ Ui::SettingsButton *BuildButton(SectionBuilder &builder, Yukigram::Options::Opti
+ 	SectionBuilder::ButtonArgs args = {
+ 		.id = QString("yukigram/%1").arg(key),
+ 		.title = rktr(u"opt/%1/name"_q.arg(key)),
+-		.st = icon ? nullptr : &st::settingsButtonNoIcon,
++		.st = icon
++			? nullptr
++			: (key == Yukigram::Settings::kOptionHideMoneyNewBadge
++				? &st::settingsButtonNoIconLocked
++				: &st::settingsButtonNoIcon),
+ 		.icon = { icon },
+ 		.keywords = std::move(d.keywords),
+ 	};
+@@ -309,6 +316,23 @@ void BuildRow(SectionBuilder &builder, Yukigram::Options::Option<T> &o) {
  	}, button->lifetime());
  
  	if constexpr (std::is_same_v<T, bool>) {
@@ -130,13 +143,16 @@ index 70225755..630b88bc 100644
 +			}) | rpl::on_next([=](bool enabled) {
 +				button->setEnabled(enabled);
 +				button->setToggleLocked(!enabled);
++				button->setColorOverride(enabled
++					? std::nullopt
++					: std::optional(st::windowSubTextFg->c));
 +			}, button->lifetime());
 +		}
 +
  		auto v = o.v;
  		button->toggledValue(
  		) | rpl::filter([=](bool toggled) {
-@@ -344,6 +361,7 @@ void BuildAudioReset(SectionBuilder &builder) {
+@@ -344,6 +368,7 @@ void BuildAudioReset(SectionBuilder &builder) {
  const std::string_view Categories[] = {
  	"interface",
  	"info",

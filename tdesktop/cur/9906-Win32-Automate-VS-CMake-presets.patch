@@ -1,0 +1,46 @@
+From 3e3d49d877b9e1338c7e5ff1436c42016f2ff0a1 Mon Sep 17 00:00:00 2001
+From: emilumiq <emilumiq@gmail.com>
+Date: Sun, 13 Dec 2026 16:01:21 +0200
+Subject: [PATCH] (Win32) Automate VS CMake presets
+
+---
+ CMakePresets.json | 30 ++++++++++++++++++++++++++++++
+ 1 file changed, 30 insertions(+)
+ create mode 100644 CMakePresets.json
+
+diff --git a/CMakePresets.json b/CMakePresets.json
+new file mode 100644
+index 00000000..55c50f17
+--- /dev/null
++++ b/CMakePresets.json
+@@ -0,0 +1,30 @@
++{
++  "version": 6,
++  "configurePresets": [
++    {
++      "name": "x64",
++      "displayName": "x64 (VS2026, v143)",
++      "generator": "Visual Studio 18 2026",
++      "architecture": {
++        "value": "x64",
++        "strategy": "set"
++      },
++      "toolset": {
++        "value": "v143",
++        "strategy": "set"
++      },
++      "binaryDir": "${sourceDir}/out",
++      "environment": {
++        "QT": "6.12.0"
++      },
++      "cacheVariables": {
++        "CMAKE_C_COMPILER_LAUNCHER": "sccache",
++        "CMAKE_CXX_COMPILER_LAUNCHER": "sccache",
++        "DESKTOP_APP_SPECIAL_TARGET": "win64",
++        "qt_requested": "6.12.0",
++        "TDESKTOP_API_ID": "611335",
++        "TDESKTOP_API_HASH": "d524b414d21f4d37f08684c1df41ac9c"
++      }
++    }
++  ]
++}

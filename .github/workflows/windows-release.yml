@@ -28,6 +28,19 @@ jobs:
     runs-on: windows-2025
     timeout-minutes: 360
     steps:
+      - name: Clean up preinstalled software
+        shell: pwsh
+        run: |
+          $before = (Get-PSDrive C).Free / 1GB
+          Get-Service docker -ErrorAction SilentlyContinue | Stop-Service -ErrorAction SilentlyContinue
+          wsl --shutdown 2> $null
+          Remove-Item "C:\Android\android-sdk", "C:\Program Files\dotnet", "C:\Miniconda", "C:\msys64", "$env:USERPROFILE\.cargo", "$env:USERPROFILE\.rustup", "$env:LOCALAPPDATA\Docker", "C:\ProgramData\DockerDesktop", "C:\Program Files\PostgreSQL", "C:\PostgreSQL", "C:\Program Files\MongoDB", "C:\Program Files\MySQL" -Recurse -Force -ErrorAction SilentlyContinue
+          Remove-Item "C:\ghcup", "C:\cabal", "C:\Program Files\LLVM", "C:\vcpkg", "C:\tools\kotlinc", "C:\tools\php", "C:\tools\Apache24", "C:\tools\nginx-*", "C:\selenium", "C:\SeleniumWebDrivers", "C:\Program Files\R", "C:\Program Files (x86)\R", "C:\rtools*", "C:\Program Files\Google\Chrome*", "C:\Program Files (x86)\Google\Chrome*", "C:\Program Files\Mozilla Firefox*", "C:\ProgramData\Package Cache" -Recurse -Force -ErrorAction SilentlyContinue
+          Get-ChildItem "C:\ProgramData\Microsoft\VisualStudio\Packages" -Exclude _Instances -ErrorAction SilentlyContinue | Remove-Item -Recurse -Force -ErrorAction SilentlyContinue
+          Remove-Item C:\hostedtoolcache\windows\Go*, C:\hostedtoolcache\windows\Ruby*, C:\hostedtoolcache\windows\PyPy*, C:\hostedtoolcache\windows\Java_*, C:\hostedtoolcache\windows\NuGet* -Recurse -Force -ErrorAction SilentlyContinue
+          Write-Host ('{0:N1} GB -> {1:N1} GB free' -f $before, ((Get-PSDrive C).Free / 1GB))
+          exit 0
+
       - name: Checkout fork
         uses: actions/checkout@v4
         with:
@@ -126,16 +139,6 @@ jobs:
             winget install --id JRSoftware.InnoSetup --exact --source winget --silent --accept-source-agreements --accept-package-agreements --disable-interactivity
           }
 
-      - name: Cache prepare outputs
-        uses: actions/cache@v4
-        with:
-          path: |
-            ThirdParty
-            Libraries
-          key: win-prepare-${{ steps.versions.outputs.tdtag }}-${{ hashFiles('yukigram/tdesktop/cur/*.patch', '.github/workflows/windows-release.yml') }}
-          restore-keys: |
-            win-prepare-${{ steps.versions.outputs.tdtag }}-
-
       - name: Clone tdesktop, flatten and apply patchset
         shell: bash
         env:
@@ -154,6 +157,26 @@ jobs:
           git add -A
           GIT_COMMITTER_NAME='Yukigram Automation' GIT_COMMITTER_EMAIL='github.com/yukigram' GIT_COMMITTER_DATE='1970-01-01T00:00:00Z' GIT_AUTHOR_NAME='Yukigram Automation' GIT_AUTHOR_EMAIL='github.com/yukigram' GIT_AUTHOR_DATE='1970-01-01T00:00:00Z' git commit --no-gpg-sign --no-verify -m '#flatten submodules'
           git am ../yukigram/tdesktop
+
+      - name: First set up
+        shell: bash
+        run: |
+          SDK="$(grep "SDK version" tdesktop/docs/building-win.md | sed -r 's/.*\*\*(.*)\*\* SDK version.*/\1/')"
+          echo "SDK=$SDK" >> $GITHUB_ENV
+          echo "$(sha256sum tdesktop/Telegram/build/prepare/prepare.py | awk '{ print $1 }')" >> CACHE_KEY.txt
+          echo "$SDK" >> CACHE_KEY.txt
+          echo "CACHE_KEY=$(sha256sum CACHE_KEY.txt | awk '{ print $1 }')" >> $GITHUB_ENV
+
+      - name: Libraries cache restore
+        id: cache-libs
+        uses: actions/cache/restore@v4
+        with:
+          path: |
+            ThirdParty
+            Libraries
+          key: ${{ runner.OS }}-win64-rel-libs-${{ env.CACHE_KEY }}
+          restore-keys: |
+            ${{ runner.OS }}-win64-rel-libs-
 
       - name: Write DesktopPrivate and special target
         shell: pwsh
@@ -175,18 +198,50 @@ jobs:
           (Get-Content $path -Raw) -replace 'constexpr auto AppBetaVersion = false;', 'constexpr auto AppBetaVersion = true;' | Set-Content -NoNewline $path
 
       - name: Prepare libraries
+        id: prepare
+        timeout-minutes: 240
         shell: cmd
         run: |
           call "%VS18_PATH%\VC\Auxiliary\Build\vcvars64.bat" -vcvars_ver=14.44
           set "SKIP_DUMPSYMS=1"
+          set CARGO_INCREMENTAL=0
+          set MSBUILDDISABLENODEREUSE=1
+          set NUMBER_OF_PROCESSORS=2
           tdesktop\Telegram\build\prepare\win.bat silent
+
+      - name: Prune libraries for cache
+        shell: bash
+        run: |
+          find Libraries/win64 '(' '(' ! '(' -name '*.lib' -o -name '*.a' -o -name '*.exe' -o -name '*.h' -o -name '*.hpp' -o -name '*.inc' -o -name '*.cmake' -o -name '*.pc' -o -path '*/include/*' -o -path '*/objects-*' -o -path '*/cache_keys/*' -o -path '*/patches/*' -o -path '*/nv-codec-headers/*' -o -path '*/src/wallet_engine/*' ')' -type f ')' -o -empty ')' -delete
+          find Libraries/win64 -path '*/Debug/*' -name '*.lib' -delete
+
+      - name: Libraries cache save
+        if: steps.prepare.outcome == 'success' && steps.cache-libs.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v4
+        with:
+          path: |
+            ThirdParty
+            Libraries
+          key: ${{ runner.OS }}-win64-rel-libs-${{ env.CACHE_KEY }}
+
+      - name: Setup sccache
+        shell: pwsh
+        run: |
+          $dir = Join-Path $env:RUNNER_TEMP "sccache"
+          New-Item -ItemType Directory -Force $dir | Out-Null
+          Invoke-WebRequest -Uri "https://github.com/mozilla/sccache/releases/download/v0.21.0/sccache-v0.21.0-x86_64-pc-windows-msvc.zip" -OutFile (Join-Path $env:RUNNER_TEMP "sccache.zip")
+          Expand-Archive (Join-Path $env:RUNNER_TEMP "sccache.zip") -DestinationPath $env:RUNNER_TEMP -Force
+          $exe = Get-ChildItem $env:RUNNER_TEMP -Recurse -Filter sccache.exe | Select-Object -First 1
+          Copy-Item $exe.FullName (Join-Path $dir "sccache.exe") -Force
+          $dir >> $env:GITHUB_PATH
+          "SCCACHE_GHA_ENABLED=true" >> $env:GITHUB_ENV
 
       - name: Configure
         shell: cmd
         run: |
           call "%VS18_PATH%\VC\Auxiliary\Build\vcvars64.bat" -vcvars_ver=14.44
           cd /d %GITHUB_WORKSPACE%\tdesktop\Telegram
-          configure.bat x64 -DDESKTOP_APP_DISABLE_AUTOUPDATE=OFF -DTDESKTOP_UPDATE_CHANNEL=${{ steps.versions.outputs.channel }}
+          configure.bat x64 -DDESKTOP_APP_DISABLE_AUTOUPDATE=OFF -DTDESKTOP_UPDATE_CHANNEL=${{ steps.versions.outputs.channel }} -DCMAKE_C_COMPILER_LAUNCHER=sccache -DCMAKE_CXX_COMPILER_LAUNCHER=sccache
 
       - name: Build Release
         shell: cmd

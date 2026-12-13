@@ -1,4 +1,4 @@
-From 616dd233cf7cda6d20c9ce32915512d945134ee7 Mon Sep 17 00:00:00 2001
+From bad624552a58980e10b3dc20173948784894c913 Mon Sep 17 00:00:00 2001
 From: emilumiq <emilumiq@gmail.com>
 Date: Sun, 13 Dec 2026 13:10:48 +0200
 Subject: [PATCH] (Interface) Fix wallet window caption
