@@ -171,11 +171,14 @@ jobs:
           cmake --build %GITHUB_WORKSPACE%\tdesktop\out --config Release --parallel
 
       - name: Pack signed update envelope
-        if: ${{ secrets.RL_YUKIGRAM_1_PRIVATE_KEY_PEM != '' }}
         shell: pwsh
         env:
           RL_YUKIGRAM_1_PRIVATE_KEY_PEM: ${{ secrets.RL_YUKIGRAM_1_PRIVATE_KEY_PEM }}
         run: |
+          if ([string]::IsNullOrEmpty($env:RL_YUKIGRAM_1_PRIVATE_KEY_PEM)) {
+            "Signing key secret not set; skipping envelope"
+            exit 0
+          }
           $keyPath = Join-Path $env:RUNNER_TEMP "rl-yukigram-1.pem"
           [IO.File]::WriteAllText($keyPath, $env:RL_YUKIGRAM_1_PRIVATE_KEY_PEM)
           $packer = Get-ChildItem tdesktop\out -Recurse -Filter Packer.exe | Select-Object -First 1

@@ -20,6 +20,8 @@ jobs:
       - name: Checkout fork
         uses: actions/checkout@v4
         with:
+          # PAT pushes trigger other workflows; GITHUB_TOKEN pushes do not.
+          token: ${{ secrets.GH_PAT || secrets.GITHUB_TOKEN }}
           fetch-depth: 0
 
       - name: Configure git
