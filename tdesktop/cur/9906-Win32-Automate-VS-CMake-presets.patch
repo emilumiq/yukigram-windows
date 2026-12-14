@@ -1,4 +1,4 @@
-From 3e3d49d877b9e1338c7e5ff1436c42016f2ff0a1 Mon Sep 17 00:00:00 2001
+From 4ff154c1b6a67135ddc77ee45ef8e129c27038c3 Mon Sep 17 00:00:00 2001
 From: emilumiq <emilumiq@gmail.com>
 Date: Sun, 13 Dec 2026 16:01:21 +0200
 Subject: [PATCH] (Win32) Automate VS CMake presets

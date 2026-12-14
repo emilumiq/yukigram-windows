@@ -1,4 +1,4 @@
-From cb3defb6083abca26949e230dc9f24d53ec922a1 Mon Sep 17 00:00:00 2001
+From 86122484ab9b9b71af7eca9b2a04fe8444226b3b Mon Sep 17 00:00:00 2001
 From: emilumiq <emilumiq@gmail.com>
 Date: Sun, 13 Dec 2026 10:49:55 +0200
 Subject: [PATCH] (Win32) Installer, updater and GitHub update support
@@ -16,7 +16,7 @@ Subject: [PATCH] (Win32) Installer, updater and GitHub update support
  Telegram/Resources/winrc/Telegram.rc          |   8 ++---
  Telegram/Resources/winrc/Updater.rc           |   6 ++--
  Telegram/SourceFiles/core/application.cpp     |  24 ++++++++++++++
- Telegram/SourceFiles/core/update_checker.cpp  |   2 +-
+ Telegram/SourceFiles/core/update_checker.cpp  |  14 ++++----
  Telegram/SourceFiles/core/version.h           |   2 +-
  Telegram/SourceFiles/storage/localstorage.cpp |   2 +-
  Telegram/SourceFiles/window/main_window.cpp   |   5 ++-
@@ -24,7 +24,7 @@ Subject: [PATCH] (Win32) Installer, updater and GitHub update support
  .../yukigram/settings/stock_icon.h            |   5 +++
  Telegram/build/prepare/prepare.py             |   6 +++-
  Telegram/build/setup.iss                      |  31 +++++++++---------
- 20 files changed, 105 insertions(+), 39 deletions(-)
+ 20 files changed, 112 insertions(+), 44 deletions(-)
  create mode 100644 Telegram/Resources/art/yukigram-wizard-small.png
  create mode 100644 Telegram/Resources/art/yukigram.ico
  create mode 100644 Telegram/SourceFiles/yukigram/settings/stock_icon.cpp
@@ -1152,7 +1152,7 @@ index b1b5ffca..b23c2394 100644
  	base::Platform::RegisterUrlScheme(base::Platform::UrlSchemeDescriptor{
  		.executable = Platform::ExecutablePathForShortcuts(),
 diff --git a/Telegram/SourceFiles/core/update_checker.cpp b/Telegram/SourceFiles/core/update_checker.cpp
-index 7a466c93..01582bcd 100644
+index 7a466c93..8d8923c3 100644
 --- a/Telegram/SourceFiles/core/update_checker.cpp
 +++ b/Telegram/SourceFiles/core/update_checker.cpp
 @@ -891,7 +891,7 @@ std::optional<QString> HttpChecker::parseResponse(
@@ -1164,6 +1164,30 @@ index 7a466c93..01582bcd 100644
  }
  
  QString HttpChecker::validateLatestUrl(
+@@ -1814,16 +1814,18 @@ void Updater::start(bool forceWait) {
+ 			// Canary builds discover updates only through their own MTP
+ 			// channels, the v1 HTTP feed serves other channels.
+ 			startImplementation(&_httpImplementation, nullptr);
++			startImplementation(
++				&_mtpImplementation,
++				std::make_unique<MtpChecker>(
++					LookupCanaryPrivateSession(_session),
++					_testing));
+ 		} else {
+ 			startImplementation(
+ 				&_httpImplementation,
+ 				std::make_unique<HttpChecker>(_testing));
++			// Yukigram updates come only from the HTTP feed.
++			startImplementation(&_mtpImplementation, nullptr);
+ 		}
+-		startImplementation(
+-			&_mtpImplementation,
+-			std::make_unique<MtpChecker>(
+-				LookupCanaryPrivateSession(_session),
+-				_testing));
+ 
+ 		_checking.fire({});
+ 	} else {
 diff --git a/Telegram/SourceFiles/core/version.h b/Telegram/SourceFiles/core/version.h
 index aac20420..17a6a9f1 100644
 --- a/Telegram/SourceFiles/core/version.h

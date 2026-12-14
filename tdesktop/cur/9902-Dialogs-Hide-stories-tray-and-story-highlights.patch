@@ -1,4 +1,4 @@
-From f4726e83bb8c9c8def52c267daa93b3fb244eb9c Mon Sep 17 00:00:00 2001
+From 88658519486e6b3164d2dd757096a32f6c541298 Mon Sep 17 00:00:00 2001
 From: emilumiq <emilumiq@gmail.com>
 Date: Sun, 13 Dec 2026 12:32:19 +0200
 Subject: [PATCH] (Dialogs) Hide stories tray and story highlights

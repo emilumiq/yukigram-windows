@@ -21,11 +21,11 @@ permissions:
 
 concurrency:
   group: windows-release-${{ inputs.tag || github.ref_name }}
-  cancel-in-progress: false
+  cancel-in-progress: true
 
 jobs:
   build:
-    runs-on: windows-2025
+    runs-on: windows-2022
     timeout-minutes: 360
     steps:
       - name: Clean up preinstalled software
@@ -39,6 +39,56 @@ jobs:
           Get-ChildItem "C:\ProgramData\Microsoft\VisualStudio\Packages" -Exclude _Instances -ErrorAction SilentlyContinue | Remove-Item -Recurse -Force -ErrorAction SilentlyContinue
           Remove-Item C:\hostedtoolcache\windows\Go*, C:\hostedtoolcache\windows\Ruby*, C:\hostedtoolcache\windows\PyPy*, C:\hostedtoolcache\windows\Java_*, C:\hostedtoolcache\windows\NuGet* -Recurse -Force -ErrorAction SilentlyContinue
           Write-Host ('{0:N1} GB -> {1:N1} GB free' -f $before, ((Get-PSDrive C).Free / 1GB))
+          exit 0
+
+      - name: Enlarge pagefile (NtCreatePagingFile)
+        shell: pwsh
+        run: |
+          try {
+            $before = (Get-CimInstance Win32_OperatingSystem).TotalVirtualMemorySize / 1MB
+            Add-Type -TypeDefinition @'
+          using System;
+          using System.Runtime.InteropServices;
+          public static class NativePagingFile {
+              [StructLayout(LayoutKind.Sequential)]
+              struct UNICODE_STRING { public ushort Length; public ushort MaximumLength; public IntPtr Buffer; }
+              [DllImport("ntdll.dll")]
+              static extern int RtlAdjustPrivilege(int privilege, [MarshalAs(UnmanagedType.U1)] bool enable, [MarshalAs(UnmanagedType.U1)] bool currentThread, [MarshalAs(UnmanagedType.U1)] out bool wasEnabled);
+              [DllImport("ntdll.dll")]
+              static extern int NtCreatePagingFile(ref UNICODE_STRING name, ref long minimumSize, ref long maximumSize, uint priority);
+              public static void Create(string path, long megabytes) {
+                  bool wasEnabled;
+                  int status = RtlAdjustPrivilege(15, true, false, out wasEnabled);
+                  if (status != 0) throw new Exception("RtlAdjustPrivilege 0x" + status.ToString("X8"));
+                  string ntPath = @"\??\" + path;
+                  UNICODE_STRING name;
+                  name.Length = (ushort)(ntPath.Length * 2);
+                  name.MaximumLength = (ushort)(name.Length + 2);
+                  name.Buffer = Marshal.StringToHGlobalUni(ntPath);
+                  long size = megabytes * 1024L * 1024L;
+                  try { status = NtCreatePagingFile(ref name, ref size, ref size, 0); }
+                  finally { Marshal.FreeHGlobal(name.Buffer); }
+                  if (status != 0) throw new Exception("NtCreatePagingFile 0x" + status.ToString("X8"));
+              }
+          }
+          '@
+            [NativePagingFile]::Create('D:\pagefile.sys', 32768)
+            $after = (Get-CimInstance Win32_OperatingSystem).TotalVirtualMemorySize / 1MB
+            Write-Host ("Commit limit: {0:N1} GB -> {1:N1} GB (pagefile D: 32 GB)" -f $before, $after)
+          } catch {
+            Write-Host "::warning::Pagefile enlargement failed ($($_.Exception.Message)); continuing on the default pagefile"
+          }
+          exit 0
+
+      - name: Exclude build tree from Defender
+        shell: pwsh
+        run: |
+          try {
+            Add-MpPreference -ExclusionPath "C:\Users\Emily\dev"
+            Write-Host "Defender exclusion added for C:\Users\Emily\dev"
+          } catch {
+            Write-Host "::warning::Defender exclusion failed: $($_.Exception.Message)"
+          }
           exit 0
 
       - name: Checkout fork
@@ -100,35 +150,43 @@ jobs:
         with:
           python-version: "3.10"
 
-      - name: Ensure Visual Studio 2026 with MSVC 14.44
+      - name: Resolve Visual Studio 2022 with MSVC 14.44
         shell: pwsh
         run: |
           $vswhere = "${env:ProgramFiles(x86)}\Microsoft Visual Studio\Installer\vswhere.exe"
-          $instances = & $vswhere -products * -format json | ConvertFrom-Json
-          $vs18 = $instances | Where-Object { $_.installationVersion -like "18.*" } | Select-Object -First 1
-          if (-not $vs18) {
-            winget install --id Microsoft.VisualStudio.Community --exact --source winget --silent --accept-source-agreements --accept-package-agreements --disable-interactivity --override "--passive --norestart --wait --add Microsoft.VisualStudio.Workload.NativeDesktop --includeRecommended"
-            $instances = & $vswhere -products * -format json | ConvertFrom-Json
-            $vs18 = $instances | Where-Object { $_.installationVersion -like "18.*" } | Select-Object -First 1
-          }
-          if (-not $vs18) { throw "Visual Studio 2026 not found after install" }
-          "VS18_PATH=$($vs18.installationPath)" >> $env:GITHUB_ENV
-          $toolset = Get-ChildItem "$($vs18.installationPath)\VC\Tools\MSVC" -Directory -ErrorAction SilentlyContinue | Where-Object { $_.Name -like "14.44.*" }
+          $vs = & $vswhere -version "[17.0,18.0)" -products * -requires Microsoft.VisualStudio.Component.VC.Tools.x86.x64 -property installationPath | Select-Object -First 1
+          if (-not $vs) { throw "Visual Studio 2022 with VC tools not found" }
+          "VSINSTALL=$vs" >> $env:GITHUB_ENV
+          $toolset = Get-ChildItem "$vs\VC\Tools\MSVC" -Directory -ErrorAction SilentlyContinue | Where-Object { $_.Name -like "14.44.*" }
           if (-not $toolset) {
             $installer = "${env:ProgramFiles(x86)}\Microsoft Visual Studio\Installer\vs_installer.exe"
-            $args = "modify --installPath `"$($vs18.installationPath)`" --add Microsoft.VisualStudio.ComponentGroup.VC.Tools.143.x86.x64 --quiet --norestart"
+            $args = "modify --installPath `"$vs`" --add Microsoft.VisualStudio.ComponentGroup.VC.Tools.143.x86.x64 --quiet --norestart"
             $p = Start-Process $installer -ArgumentList $args -Wait -PassThru
             if ($p.ExitCode -ne 0 -and $p.ExitCode -ne 3010) { throw "vs_installer modify failed: $($p.ExitCode)" }
+            $toolset = Get-ChildItem "$vs\VC\Tools\MSVC" -Directory -ErrorAction SilentlyContinue | Where-Object { $_.Name -like "14.44.*" }
           }
+          if (-not $toolset) { throw "MSVC 14.44 toolset not found under $vs\VC\Tools\MSVC" }
+          Write-Host "VS: $vs, toolset: $($toolset.Name)"
 
-      - name: Ensure Visual Studio 2022 VC tools
+      - name: NuGet sources
+        shell: cmd
+        run: |
+          nuget sources Disable -Name "Microsoft Visual Studio Offline Packages"
+          nuget sources Add -Source https://api.nuget.org/v3/index.json & exit 0
+
+      - name: Ensure Ninja
         shell: pwsh
         run: |
-          $vswhere = "${env:ProgramFiles(x86)}\Microsoft Visual Studio\Installer\vswhere.exe"
-          $found = & $vswhere -version "[17.0,18.0)" -products * -requires Microsoft.VisualStudio.Component.VC.Tools.x86.x64 -property installationPath
-          if (-not $found) {
-            winget install --id Microsoft.VisualStudio.2022.BuildTools --exact --source winget --silent --accept-source-agreements --accept-package-agreements --disable-interactivity --override "--passive --norestart --wait --add Microsoft.VisualStudio.Component.VC.Tools.x86.x64 --add Microsoft.VisualStudio.Component.Windows11SDK.26100"
+          if (Get-Command ninja -ErrorAction SilentlyContinue) {
+            Write-Host "ninja found: $(ninja --version)"
+            exit 0
           }
+          $dir = Join-Path $env:RUNNER_TEMP "ninja"
+          New-Item -ItemType Directory -Force $dir | Out-Null
+          Invoke-WebRequest -Uri "https://github.com/ninja-build/ninja/releases/download/v1.12.1/ninja-win.zip" -OutFile (Join-Path $env:RUNNER_TEMP "ninja.zip")
+          Expand-Archive (Join-Path $env:RUNNER_TEMP "ninja.zip") -DestinationPath $dir -Force
+          $dir >> $env:GITHUB_PATH
+          Write-Host "ninja installed: $(& (Join-Path $dir 'ninja.exe') --version)"
 
       - name: Ensure Inno Setup 6
         shell: pwsh
@@ -147,8 +205,9 @@ jobs:
           set -euo pipefail
           git config --global core.autocrlf true
           git config --global core.longpaths true
-          git clone --depth 1 --branch "$TD_TAG" --recursive --shallow-submodules https://github.com/telegramdesktop/tdesktop.git tdesktop
-          cd tdesktop
+          mkdir -p /c/Users/Emily/dev
+          git clone --depth 1 --branch "$TD_TAG" --recursive --shallow-submodules https://github.com/telegramdesktop/tdesktop.git /c/Users/Emily/dev/tdesktop
+          cd /c/Users/Emily/dev/tdesktop
           git config user.name "emilumiq"
           git config user.email "emilumiq@gmail.com"
           find . -type f \( -name .git -o -name .gitmodules \) -delete
@@ -156,7 +215,14 @@ jobs:
           rm -f .git/index
           git add -A
           GIT_COMMITTER_NAME='Yukigram Automation' GIT_COMMITTER_EMAIL='github.com/yukigram' GIT_COMMITTER_DATE='1970-01-01T00:00:00Z' GIT_AUTHOR_NAME='Yukigram Automation' GIT_AUTHOR_EMAIL='github.com/yukigram' GIT_AUTHOR_DATE='1970-01-01T00:00:00Z' git commit --no-gpg-sign --no-verify -m '#flatten submodules'
-          git am ../yukigram/tdesktop
+          git am "$GITHUB_WORKSPACE/yukigram/tdesktop"
+
+      - name: Link tdesktop junction
+        shell: pwsh
+        run: |
+          if (-not (Test-Path tdesktop)) {
+            New-Item -ItemType Junction -Path tdesktop -Target C:\Users\Emily\dev\tdesktop
+          }
 
       - name: First set up
         shell: bash
@@ -172,23 +238,24 @@ jobs:
         uses: actions/cache/restore@v4
         with:
           path: |
-            ThirdParty
-            Libraries
-          key: ${{ runner.OS }}-win64-rel-libs-${{ env.CACHE_KEY }}
+            C:\Users\Emily\dev\ThirdParty
+            C:\Users\Emily\dev\Libraries
+          key: ${{ runner.OS }}-win64-rel-libs-v2-${{ env.CACHE_KEY }}
           restore-keys: |
-            ${{ runner.OS }}-win64-rel-libs-
+            ${{ runner.OS }}-win64-rel-libs-v2-
 
-      - name: Write DesktopPrivate and special target
-        shell: pwsh
+      - name: Restore libs seed
+        if: steps.cache-libs.outputs.cache-hit != 'true'
+        shell: bash
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
-          New-Item -ItemType Directory -Force DesktopPrivate | Out-Null
-          @'
-          #pragma once
-
-          constexpr auto ApiId = 611335;
-          constexpr auto ApiHash = "d524b414d21f4d37f08684c1df41ac9c";
-          '@ | Set-Content -Encoding utf8NoBOM DesktopPrivate\custom_api_id.h
-          Set-Content -Encoding ascii tdesktop\Telegram\build\target "win64"
+          mkdir -p /c/Users/Emily/dev
+          gh release download ci-libs-win64-1 --repo "$GITHUB_REPOSITORY" --pattern "libs.tar.gz.part*" --dir "$RUNNER_TEMP/seed"
+          cat "$RUNNER_TEMP/seed"/libs.tar.gz.part* > "$RUNNER_TEMP/seed/libs.tar.gz"
+          tar --force-local -xzf "$(cygpath -u "$RUNNER_TEMP/seed/libs.tar.gz")" -C /c/Users/Emily/dev
+          gh release download ci-libs-win64-1 --repo "$GITHUB_REPOSITORY" --pattern "debug-libs.tar.gz" --dir "$RUNNER_TEMP/seed-debug"
+          tar --force-local -xzf "$(cygpath -u "$RUNNER_TEMP/seed-debug/debug-libs.tar.gz")" -C /c/Users/Emily/dev
 
       - name: Mark beta build
         if: ${{ steps.versions.outputs.channel == 'beta' }}
@@ -202,52 +269,83 @@ jobs:
         timeout-minutes: 240
         shell: cmd
         run: |
-          call "%VS18_PATH%\VC\Auxiliary\Build\vcvars64.bat" -vcvars_ver=14.44
+          call "%VSINSTALL%\VC\Auxiliary\Build\vcvars64.bat" -vcvars_ver=14.44
           set "SKIP_DUMPSYMS=1"
           set CARGO_INCREMENTAL=0
           set MSBUILDDISABLENODEREUSE=1
           set NUMBER_OF_PROCESSORS=2
-          tdesktop\Telegram\build\prepare\win.bat silent
+          set GYP_MSVS_VERSION=2022
+          set "GYP_MSVS_OVERRIDE_PATH=%VSINSTALL%\"
+          set Platform=x64
+          for /L %%i in (1,1,3) do (
+            call tdesktop\Telegram\build\prepare\win.bat silent && goto prepare_done
+            echo prepare attempt %%i failed, retrying
+          )
+          exit /b 1
+          :prepare_done
 
       - name: Prune libraries for cache
         shell: bash
         run: |
-          find Libraries/win64 '(' '(' ! '(' -name '*.lib' -o -name '*.a' -o -name '*.exe' -o -name '*.h' -o -name '*.hpp' -o -name '*.inc' -o -name '*.cmake' -o -name '*.pc' -o -path '*/include/*' -o -path '*/objects-*' -o -path '*/cache_keys/*' -o -path '*/patches/*' -o -path '*/nv-codec-headers/*' -o -path '*/src/wallet_engine/*' ')' -type f ')' -o -empty ')' -delete
-          find Libraries/win64 -path '*/Debug/*' -name '*.lib' -delete
+          find /c/Users/Emily/dev/Libraries/win64 '(' '(' ! '(' -name '*.lib' -o -name '*.a' -o -name '*.exe' -o -name '*.h' -o -name '*.hpp' -o -name '*.inc' -o -name '*.cmake' -o -name '*.pc' -o -path '*/include/*' -o -path '*/objects-*' -o -path '*/cache_keys/*' -o -path '*/patches/*' -o -path '*/qt6_windows7/*' -o -path '*/nv-codec-headers/*' -o -path '*/src/wallet_engine/*' ')' -type f ')' -o -empty ')' -delete
+          rm -rf /c/Users/Emily/dev/Libraries/win64/qt_6.12.0
 
       - name: Libraries cache save
         if: steps.prepare.outcome == 'success' && steps.cache-libs.outputs.cache-hit != 'true'
         uses: actions/cache/save@v4
         with:
           path: |
-            ThirdParty
-            Libraries
-          key: ${{ runner.OS }}-win64-rel-libs-${{ env.CACHE_KEY }}
+            C:\Users\Emily\dev\ThirdParty
+            C:\Users\Emily\dev\Libraries
+          key: ${{ runner.OS }}-win64-rel-libs-v2-${{ env.CACHE_KEY }}
 
       - name: Setup sccache
+        uses: mozilla-actions/sccache-action@v0.0.11
+
+      - name: Enable sccache GitHub cache
         shell: pwsh
         run: |
-          $dir = Join-Path $env:RUNNER_TEMP "sccache"
-          New-Item -ItemType Directory -Force $dir | Out-Null
-          Invoke-WebRequest -Uri "https://github.com/mozilla/sccache/releases/download/v0.21.0/sccache-v0.21.0-x86_64-pc-windows-msvc.zip" -OutFile (Join-Path $env:RUNNER_TEMP "sccache.zip")
-          Expand-Archive (Join-Path $env:RUNNER_TEMP "sccache.zip") -DestinationPath $env:RUNNER_TEMP -Force
-          $exe = Get-ChildItem $env:RUNNER_TEMP -Recurse -Filter sccache.exe | Select-Object -First 1
-          Copy-Item $exe.FullName (Join-Path $dir "sccache.exe") -Force
-          $dir >> $env:GITHUB_PATH
           "SCCACHE_GHA_ENABLED=true" >> $env:GITHUB_ENV
+
+      - name: Fix ThirdParty python venv home
+        shell: pwsh
+        run: |
+          $cfg = "C:\Users\Emily\dev\ThirdParty\python\pyvenv.cfg"
+          if (Test-Path $cfg) {
+            $homeDir = (python -c "import sys; print(sys.base_prefix)").Trim()
+            (Get-Content $cfg) -replace '^home\s*=.*$', "home = $homeDir" | Set-Content $cfg
+          }
+
+      - name: Link build output to D drive
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory -Force D:\build-out | Out-Null
+          if (-not (Test-Path C:\Users\Emily\dev\tdesktop\out)) {
+            New-Item -ItemType Junction -Path C:\Users\Emily\dev\tdesktop\out -Target D:\build-out
+          }
 
       - name: Configure
         shell: cmd
         run: |
-          call "%VS18_PATH%\VC\Auxiliary\Build\vcvars64.bat" -vcvars_ver=14.44
-          cd /d %GITHUB_WORKSPACE%\tdesktop\Telegram
-          configure.bat x64 -DDESKTOP_APP_DISABLE_AUTOUPDATE=OFF -DTDESKTOP_UPDATE_CHANNEL=${{ steps.versions.outputs.channel }} -DCMAKE_C_COMPILER_LAUNCHER=sccache -DCMAKE_CXX_COMPILER_LAUNCHER=sccache
+          call "%VSINSTALL%\VC\Auxiliary\Build\vcvars64.bat" -vcvars_ver=14.44
+          cd /d C:\Users\Emily\dev\tdesktop\Telegram
+          configure.bat -G "Ninja Multi-Config" -DDESKTOP_APP_DISABLE_AUTOUPDATE=OFF -DTDESKTOP_UPDATE_CHANNEL=${{ steps.versions.outputs.channel }} -DDESKTOP_APP_SPECIAL_TARGET=win64 -DTDESKTOP_API_ID=611335 -DTDESKTOP_API_HASH=d524b414d21f4d37f08684c1df41ac9c -DCMAKE_CONFIGURATION_TYPES=Release -DCMAKE_MSVC_DEBUG_INFORMATION_FORMAT= -DCMAKE_C_COMPILER_LAUNCHER=sccache -DCMAKE_CXX_COMPILER_LAUNCHER=sccache
 
       - name: Build Release
         shell: cmd
         run: |
-          call "%VS18_PATH%\VC\Auxiliary\Build\vcvars64.bat" -vcvars_ver=14.44
-          cmake --build %GITHUB_WORKSPACE%\tdesktop\out --config Release --parallel
+          call "%VSINSTALL%\VC\Auxiliary\Build\vcvars64.bat" -vcvars_ver=14.44
+          cmake --build C:\Users\Emily\dev\tdesktop\out --config Release --parallel 2
+          if not errorlevel 1 goto build_done
+          echo parallel 2 build failed; retrying with 1 job, objects built so far are reused
+          cmake --build C:\Users\Emily\dev\tdesktop\out --config Release --parallel 1
+          if errorlevel 1 exit /b 1
+          :build_done
+
+      - name: sccache stats
+        if: always()
+        shell: pwsh
+        run: sccache --show-stats
 
       - name: Pack signed update envelope
         shell: pwsh
@@ -318,14 +416,29 @@ jobs:
           if ($env:ENVELOPE_PATH) { $files += $env:ENVELOPE_PATH }
           $tag = "${{ steps.versions.outputs.yukitag }}"
           if (gh release view $tag --repo $env:GITHUB_REPOSITORY 2>$null) {
-            gh release upload $tag @files --clobber
+            gh release upload $tag @files --clobber --repo $env:GITHUB_REPOSITORY
           } else {
             $notes = "Yukigram Windows build $tag`n`nBased on yukigram/yukigram $tag (Telegram Desktop ${{ steps.versions.outputs.tdtag }})."
-            $createArgs = @($tag) + $files + @("--title", "Yukigram $tag (Windows)", "--notes", $notes)
+            $createArgs = @($tag) + $files + @("--title", "Yukigram $tag (Windows)", "--notes", $notes, "--repo", $env:GITHUB_REPOSITORY)
             if ("${{ steps.versions.outputs.prerelease }}" -eq "true") { $createArgs += "--prerelease" }
             gh release create @createArgs
           }
           if ($LASTEXITCODE -ne 0) { throw "gh release failed: $LASTEXITCODE" }
+
+      - name: Post to Telegram channel
+        if: ${{ github.event_name == 'push' || inputs.publish }}
+        shell: pwsh
+        env:
+          TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
+          TELEGRAM_CHANNEL: ${{ vars.TELEGRAM_CHANNEL }}
+          CHANNEL_TYPE: ${{ steps.versions.outputs.channel }}
+          TAG: ${{ steps.versions.outputs.yukitag }}
+          TD_TAG: ${{ steps.versions.outputs.tdtag }}
+        run: |
+          python -m pip install -r yukigram/scripts/ci/requirements.txt
+          if ($LASTEXITCODE -ne 0) { throw "pip install failed: $LASTEXITCODE" }
+          python yukigram/scripts/ci/telegram_post.py
+          if ($LASTEXITCODE -ne 0) { throw "Telegram post failed: $LASTEXITCODE" }
 
       - name: Update updates/current6
         if: ${{ env.ENVELOPE_NAME != '' && (github.event_name == 'push' || inputs.publish) }}
