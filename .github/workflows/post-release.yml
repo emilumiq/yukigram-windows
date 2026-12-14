@@ -1,0 +1,59 @@
+name: Post release to Telegram
+
+on:
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: "Release tag to announce, e.g. v7.4.7.1"
+        required: true
+        type: string
+      channel:
+        description: "stable or beta"
+        required: true
+        type: choice
+        default: stable
+        options:
+          - stable
+          - beta
+
+permissions:
+  contents: read
+
+jobs:
+  post:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout fork
+        uses: actions/checkout@v4
+
+      - name: Setup Python 3.10
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.10"
+
+      - name: Resolve asset names
+        shell: bash
+        env:
+          TAG: ${{ inputs.tag }}
+        run: |
+          FULL="${TAG#v}"
+          TD_TAG="v$(printf %s "$FULL" | cut -d. -f1-3)"
+          IFS=. read -r MAJOR MINOR PATCH _ <<< "$FULL"
+          VERSIONINT=$((MAJOR * 1000000 + MINOR * 1000 + PATCH))
+          {
+            echo "TD_TAG=$TD_TAG"
+            echo "INSTALLER_NAME=tsetup-yukigram-x64.$FULL.exe"
+            echo "PORTABLE_PATH=yukigram-$FULL-win64-portable.zip"
+            echo "ENVELOPE_NAME=td-update-win-x64-$VERSIONINT"
+          } >> "$GITHUB_ENV"
+
+      - name: Post to Telegram channel
+        env:
+          TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
+          TELEGRAM_CHANNEL: ${{ vars.TELEGRAM_CHANNEL }}
+          CHANNEL_TYPE: ${{ inputs.channel }}
+          TAG: ${{ inputs.tag }}
+        run: |
+          python -m pip install -r scripts/ci/requirements.txt
+          if [ $? -ne 0 ]; then exit 1; fi
+          python scripts/ci/telegram_post.py

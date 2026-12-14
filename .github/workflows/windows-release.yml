@@ -244,19 +244,6 @@ jobs:
           restore-keys: |
             ${{ runner.OS }}-win64-rel-libs-v2-
 
-      - name: Restore libs seed
-        if: steps.cache-libs.outputs.cache-hit != 'true'
-        shell: bash
-        env:
-          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-        run: |
-          mkdir -p /c/Users/Emily/dev
-          gh release download ci-libs-win64-1 --repo "$GITHUB_REPOSITORY" --pattern "libs.tar.gz.part*" --dir "$RUNNER_TEMP/seed"
-          cat "$RUNNER_TEMP/seed"/libs.tar.gz.part* > "$RUNNER_TEMP/seed/libs.tar.gz"
-          tar --force-local -xzf "$(cygpath -u "$RUNNER_TEMP/seed/libs.tar.gz")" -C /c/Users/Emily/dev
-          gh release download ci-libs-win64-1 --repo "$GITHUB_REPOSITORY" --pattern "debug-libs.tar.gz" --dir "$RUNNER_TEMP/seed-debug"
-          tar --force-local -xzf "$(cygpath -u "$RUNNER_TEMP/seed-debug/debug-libs.tar.gz")" -C /c/Users/Emily/dev
-
       - name: Mark beta build
         if: ${{ steps.versions.outputs.channel == 'beta' }}
         shell: pwsh
@@ -419,26 +406,30 @@ jobs:
             gh release upload $tag @files --clobber --repo $env:GITHUB_REPOSITORY
           } else {
             $notes = "Yukigram Windows build $tag`n`nBased on yukigram/yukigram $tag (Telegram Desktop ${{ steps.versions.outputs.tdtag }})."
+            $changelogPath = "tdesktop\changelog.txt"
+            if (Test-Path $changelogPath) {
+              $collector = $null
+              $sections = @()
+              foreach ($line in Get-Content $changelogPath) {
+                if ($line -match '^(\d+\.\d+\.\d+(?:\.\d+)?)\s' -or $line -match '^9999\s') {
+                  if ($collector) { $sections += ,$collector }
+                  $collector = [PSCustomObject]@{ Version = $Matches[1]; Lines = @() }
+                  continue
+                }
+                if ($collector) { $collector.Lines += $line }
+              }
+              if ($collector) { $sections += ,$collector }
+              $wanted = @("${{ steps.versions.outputs.tdversion }}", (("${{ steps.versions.outputs.full }}") -split '-')[0]) | Select-Object -Unique
+              $picked = $sections | Where-Object { $wanted -contains $_.Version } | ForEach-Object { ($_.Lines -join "`n").Trim() } | Where-Object { $_ }
+              if ($picked) {
+                $notes += "`n`n## Changelog`n`n" + ($picked -join "`n`n") + "`n`nYukigram features: https://github.com/emilumiq/yukigram-windows/blob/main/FEATURES.md"
+              }
+            }
             $createArgs = @($tag) + $files + @("--title", "Yukigram $tag (Windows)", "--notes", $notes, "--repo", $env:GITHUB_REPOSITORY)
             if ("${{ steps.versions.outputs.prerelease }}" -eq "true") { $createArgs += "--prerelease" }
             gh release create @createArgs
           }
           if ($LASTEXITCODE -ne 0) { throw "gh release failed: $LASTEXITCODE" }
-
-      - name: Post to Telegram channel
-        if: ${{ github.event_name == 'push' || inputs.publish }}
-        shell: pwsh
-        env:
-          TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
-          TELEGRAM_CHANNEL: ${{ vars.TELEGRAM_CHANNEL }}
-          CHANNEL_TYPE: ${{ steps.versions.outputs.channel }}
-          TAG: ${{ steps.versions.outputs.yukitag }}
-          TD_TAG: ${{ steps.versions.outputs.tdtag }}
-        run: |
-          python -m pip install -r yukigram/scripts/ci/requirements.txt
-          if ($LASTEXITCODE -ne 0) { throw "pip install failed: $LASTEXITCODE" }
-          python yukigram/scripts/ci/telegram_post.py
-          if ($LASTEXITCODE -ne 0) { throw "Telegram post failed: $LASTEXITCODE" }
 
       - name: Update updates/current6
         if: ${{ env.ENVELOPE_NAME != '' && (github.event_name == 'push' || inputs.publish) }}
@@ -467,3 +458,22 @@ jobs:
           }
           git commit -m "updates: $tag"
           git push origin HEAD:main
+
+      - name: Post to Telegram channel
+        if: ${{ github.event_name == 'push' || inputs.publish }}
+        shell: pwsh
+        env:
+          TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
+          TELEGRAM_CHANNEL: ${{ vars.TELEGRAM_CHANNEL }}
+          CHANNEL_TYPE: ${{ steps.versions.outputs.channel }}
+          TAG: ${{ steps.versions.outputs.yukitag }}
+          TD_TAG: ${{ steps.versions.outputs.tdtag }}
+        run: |
+          if ([string]::IsNullOrWhiteSpace($env:TELEGRAM_CHANNEL)) {
+            Write-Host "::warning::TELEGRAM_CHANNEL variable not set; skipping channel post"
+            exit 0
+          }
+          python -m pip install -r yukigram/scripts/ci/requirements.txt
+          if ($LASTEXITCODE -ne 0) { throw "pip install failed: $LASTEXITCODE" }
+          python yukigram/scripts/ci/telegram_post.py
+          if ($LASTEXITCODE -ne 0) { throw "Telegram post failed: $LASTEXITCODE" }
