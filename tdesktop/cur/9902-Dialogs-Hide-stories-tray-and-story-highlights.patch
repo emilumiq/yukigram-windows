@@ -50,18 +50,19 @@ index b80ed39a..f42a4c7b 100644
      "opt/disable-swipe-next/desc": "",
      "opt/disable-up-edit/name": "Отключить редактирование по Up",
 diff --git a/Telegram/SourceFiles/dialogs/dialogs_inner_widget_accessibility.cpp b/Telegram/SourceFiles/dialogs/dialogs_inner_widget_accessibility.cpp
-index 94d31b9d..46153021 100644
+index 91ea8c87..46153021 100644
 --- a/Telegram/SourceFiles/dialogs/dialogs_inner_widget_accessibility.cpp
 +++ b/Telegram/SourceFiles/dialogs/dialogs_inner_widget_accessibility.cpp
-@@ -28,6 +28,7 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
+@@ -27,7 +27,8 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
  #include "lang/lang_keys.h"
  #include "main/main_session.h"
  #include "ui/text/format_values.h"
+ #include "ui/unread_badge.h"
 +#include "yukigram/settings/hide_stories_highlights.h"
  
  namespace Dialogs {
  namespace {
-@@ -519,7 +520,7 @@ QString SubItemValue(
+@@ -559,7 +560,7 @@ QString SubItemValue(
  		return {};
  	}
  	case SubItem::Stories: {
@@ -71,7 +72,7 @@ index 94d31b9d..46153021 100644
  				const auto source = peer->owner().stories().source(
  					peer->id);
 diff --git a/Telegram/SourceFiles/dialogs/dialogs_row.cpp b/Telegram/SourceFiles/dialogs/dialogs_row.cpp
-index 28aa6f2a..61b1fc48 100644
+index 12ea1411..61b1fc48 100644
 --- a/Telegram/SourceFiles/dialogs/dialogs_row.cpp
 +++ b/Telegram/SourceFiles/dialogs/dialogs_row.cpp
 @@ -20,6 +20,7 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
@@ -81,8 +82,8 @@ index 28aa6f2a..61b1fc48 100644
 +#include "yukigram/settings/hide_stories_highlights.h"
  #include "history/history.h"
  #include "history/history_item.h"
- #include "lang/lang_keys.h"
-@@ -744,11 +745,12 @@ void Row::paintUserpic(
+ #include "ui/chat/chat_theme.h" // CountAverageColor.
+@@ -741,11 +742,12 @@ void Row::paintUserpic(
  		? ((peer->isUser() || peer->isChannel()) ? peer : nullptr)
  		: nullptr;
  	const auto storiesFolder = peer ? nullptr : _id.folder();
