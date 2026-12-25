@@ -174,7 +174,7 @@ index 70225755..e52fadd1 100644
  		.icon = { icon },
  		.keywords = std::move(d.keywords),
  	};
-@@ -309,6 +316,23 @@ void BuildRow(SectionBuilder &builder, Yukigram::Options::Option<T> &o) {
+@@ -309,6 +316,24 @@ void BuildRow(SectionBuilder &builder, Yukigram::Options::Option<T> &o) {
  	}, button->lifetime());
  
  	if constexpr (std::is_same_v<T, bool>) {
@@ -182,7 +182,8 @@ index 70225755..e52fadd1 100644
 +			Ui::NewBadge::AddAfterButtonText(
 +				button,
 +				rktr(u"opt/%1/name"_q.arg(o.key)),
-+				button->st());
++				button->st(),
++				QDate(2099, 1, 1));
 +			Yukigram::Settings::HideMoneyMenu->value(
 +			) | rpl::map([](bool hidden) {
 +				return !hidden;
