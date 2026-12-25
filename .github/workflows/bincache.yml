@@ -52,7 +52,7 @@ jobs:
         uses: actions/checkout@v6
         with:
           repository: telegramdesktop/tdesktop
-          ref: v7.4.7
+          ref: v7.5.4
           path: yukigram-worktree
           submodules: recursive
 
@@ -326,6 +326,7 @@ jobs:
   release-branch:
     name: Update release branch
     needs: [release]
+    if: github.ref_type == 'tag' && !inputs.prerelease
     runs-on: ubuntu-latest
 
     steps:

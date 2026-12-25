@@ -5,7 +5,7 @@ Subject: [PATCH] (Interface)(Opt) Compact chat list
 
 
 diff --git a/Telegram/SourceFiles/dialogs/dialogs.style b/Telegram/SourceFiles/dialogs/dialogs.style
-index 7c25601857..6185a9602d 100644
+index 40feb69563..1c78cd285c 100644
 --- a/Telegram/SourceFiles/dialogs/dialogs.style
 +++ b/Telegram/SourceFiles/dialogs/dialogs.style
 @@ -101,6 +101,11 @@ defaultDialogRow: DialogRow {
@@ -43,10 +43,10 @@ index 2a47f889e2..602e35316a 100644
  		return false;
  	}
 diff --git a/Telegram/SourceFiles/dialogs/dialogs_inner_widget.cpp b/Telegram/SourceFiles/dialogs/dialogs_inner_widget.cpp
-index 0478ed378c..30ab21afba 100644
+index 6636c35f5b..833b0f5e1b 100644
 --- a/Telegram/SourceFiles/dialogs/dialogs_inner_widget.cpp
 +++ b/Telegram/SourceFiles/dialogs/dialogs_inner_widget.cpp
-@@ -24,6 +24,7 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
+@@ -23,6 +23,7 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
  #include "core/file_utilities.h"
  #include "core/shortcuts.h"
  #include "core/ui_integration.h"
@@ -54,15 +54,15 @@ index 0478ed378c..30ab21afba 100644
  #include "data/components/sponsored_messages.h"
  #include "data/stickers/data_custom_emoji.h"
  #include "data/stickers/data_stickers.h"
-@@ -427,6 +428,7 @@ InnerWidget::InnerWidget(
- 	}, lifetime());
- 
+@@ -504,6 +505,7 @@ InnerWidget::InnerWidget(
+ 	const auto newsWindow = (_controller->windowId().type
+ 		== Window::SeparateType::News);
  	rpl::merge(
 +		Yukigram::Settings::CompactChatList->changes() | rpl::to_empty,
  		session().data().chatsFilters().changed(),
  		session().data().chatsFilters().tagsEnabledChanges() | rpl::to_empty
  	) | rpl::on_next([=] {
-@@ -1173,7 +1175,9 @@ void InnerWidget::paintEvent(QPaintEvent *e) {
+@@ -1286,7 +1288,9 @@ void InnerWidget::paintEvent(QPaintEvent *e) {
  			}
  		}
  
@@ -72,8 +72,8 @@ index 0478ed378c..30ab21afba 100644
  
  		const auto videoUserpic = validateVideoUserpic(row);
  		const auto cacheRatio = style::DevicePixelRatio();
-@@ -2247,7 +2251,7 @@ void InnerWidget::performDrag() {
- 			('@' + u).toUtf8());
+@@ -2421,7 +2425,7 @@ void InnerWidget::performDrag() {
+ 		}
  	}
  
 -	const auto &st = st::defaultDialogRow;
@@ -81,7 +81,7 @@ index 0478ed378c..30ab21afba 100644
  	auto pixmap = QPixmap(Size(st.height * style::DevicePixelRatio()));
  	pixmap.setDevicePixelRatio(style::DevicePixelRatio());
  	pixmap.fill(Qt::transparent);
-@@ -6424,7 +6428,7 @@ void InnerWidget::repaintDialogRowCornerStatus(not_null<History*> history) {
+@@ -6826,7 +6830,7 @@ void InnerWidget::repaintDialogRowCornerStatus(not_null<History*> history) {
  		: st::dialogsCallBadgeSize;
  	const auto stroke = st::dialogsOnlineBadgeStroke;
  	const auto skip = user
@@ -91,7 +91,7 @@ index 0478ed378c..30ab21afba 100644
  	const auto updateRect = QRect(
  		_st->photoSize - skip.x() - size,
 diff --git a/Telegram/SourceFiles/dialogs/dialogs_row.cpp b/Telegram/SourceFiles/dialogs/dialogs_row.cpp
-index adea00a85a..28aa6f2af4 100644
+index 40cfd23103..12ea14110e 100644
 --- a/Telegram/SourceFiles/dialogs/dialogs_row.cpp
 +++ b/Telegram/SourceFiles/dialogs/dialogs_row.cpp
 @@ -19,6 +19,7 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
@@ -101,8 +101,8 @@ index adea00a85a..28aa6f2af4 100644
 +#include "yukigram/settings/compact_chat_list.h"
  #include "history/history.h"
  #include "history/history_item.h"
- #include "lang/lang_keys.h"
-@@ -407,6 +408,9 @@ Row::~Row() {
+ #include "ui/chat/chat_theme.h" // CountAverageColor.
+@@ -404,6 +405,9 @@ Row::~Row() {
  const style::DialogRow &Row::ComputeSt(
  		not_null<const Entry*> entry,
  		FilterId filterId) {
@@ -112,7 +112,7 @@ index adea00a85a..28aa6f2af4 100644
  	if (const auto history = entry->asHistory()) {
  		const auto hasTags = entry->hasChatsFilterTags(filterId);
  		const auto wideRow = history->peer->displayAsForum()
-@@ -679,7 +683,7 @@ void Row::PaintCornerBadgeFrame(
+@@ -676,7 +680,7 @@ void Row::PaintCornerBadgeFrame(
  		: st::dialogsCallBadgeSize;
  	const auto stroke = st::dialogsOnlineBadgeStroke;
  	const auto skip = online
@@ -121,7 +121,7 @@ index adea00a85a..28aa6f2af4 100644
  		: st::dialogsCallBadgeSkip;
  	const auto shrink = (size / 2) * (1. - topLayerProgress);
  
-@@ -786,7 +790,8 @@ void Row::paintUserpic(
+@@ -783,7 +787,8 @@ void Row::paintUserpic(
  	const auto limit = Ui::kOutlineSegmentsMax;
  	const auto storiesCount = std::min(storiesCountReal, limit);
  	const auto storiesUnreadCount = std::min(storiesUnreadCountReal, limit);
@@ -131,7 +131,7 @@ index adea00a85a..28aa6f2af4 100644
  		_cornerBadgeUserpic->frame = QImage(
  			frameSize,
  			QImage::Format_ARGB32_Premultiplied);
-@@ -819,6 +824,7 @@ void Row::paintUserpic(
+@@ -816,6 +821,7 @@ void Row::paintUserpic(
  	const auto activeMatters = storiesCount
  		|| !(subscribed || communityMember);
  	if (keyChanged
@@ -140,10 +140,10 @@ index adea00a85a..28aa6f2af4 100644
  		|| (activeMatters && _cornerBadgeUserpic->active != active)
  		|| _cornerBadgeUserpic->hidden != (hidden ? 1 : 0)
 diff --git a/Telegram/SourceFiles/dialogs/ui/dialogs_layout.cpp b/Telegram/SourceFiles/dialogs/ui/dialogs_layout.cpp
-index 5b3d1bdc3d..0dce31b30a 100644
+index 0a46597c4c..83b5aed4ae 100644
 --- a/Telegram/SourceFiles/dialogs/ui/dialogs_layout.cpp
 +++ b/Telegram/SourceFiles/dialogs/ui/dialogs_layout.cpp
-@@ -20,6 +20,7 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
+@@ -19,6 +19,7 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
  #include "data/data_session.h"
  #include "data/data_thread.h"
  #include "data/data_user.h"
@@ -151,7 +151,7 @@ index 5b3d1bdc3d..0dce31b30a 100644
  #include "dialogs/ui/dialogs_video_userpic.h"
  #include "dialogs/dialogs_list.h"
  #include "dialogs/dialogs_quick_action.h"
-@@ -118,7 +119,7 @@ int PaintRightButtonImpl(QPainter &p, const PaintContext &context) {
+@@ -115,7 +116,7 @@ int PaintRightButtonImpl(QPainter &p, const PaintContext &context) {
  		const auto left = context.width
  			- size.width()
  			- rightButton->st->margin.right();
@@ -160,15 +160,15 @@ index 5b3d1bdc3d..0dce31b30a 100644
  		p.drawImage(
  			left,
  			top,
-@@ -455,6 +456,7 @@ template <typename PaintItemCallback>
+@@ -452,6 +453,7 @@ template <typename PaintItemCallback>
  void PaintRow(
- 		Painter &p,
+ 		QPainter &p,
  		not_null<const BasicRow*> row,
 +		bool isFullRow,
  		QRect geometry,
  		not_null<Entry*> entry,
  		VideoUserpic *videoUserpic,
-@@ -466,11 +468,23 @@ void PaintRow(
+@@ -463,11 +465,23 @@ void PaintRow(
  		HistoryItem *item,
  		const Data::Draft *draft,
  		TimeId date,
@@ -193,7 +193,7 @@ index 5b3d1bdc3d..0dce31b30a 100644
  	const auto supportMode = entry->session().supportMode();
  	if (supportMode) {
  		draft = nullptr;
-@@ -624,6 +638,7 @@ void PaintRow(
+@@ -621,6 +635,7 @@ void PaintRow(
  				+ st::dialogsChatTypeSkip);
  		}
  	}
@@ -201,7 +201,7 @@ index 5b3d1bdc3d..0dce31b30a 100644
  	auto texttop = context.st->textTop;
  	if (const auto folder = entry->asFolder()) {
  		const auto availableWidth = PaintWideCounter(
-@@ -850,6 +865,10 @@ void PaintRow(
+@@ -848,6 +863,10 @@ void PaintRow(
  				context.width);
  		}
  	}
@@ -212,7 +212,7 @@ index 5b3d1bdc3d..0dce31b30a 100644
  	const auto sendStateIcon = [&]() -> const style::icon* {
  		if (!thread) {
  			return nullptr;
-@@ -1292,6 +1311,7 @@ void RowPainter::Paint(
+@@ -1297,6 +1316,7 @@ void RowPainter::Paint(
  	PaintRow(
  		p,
  		row,
@@ -220,7 +220,7 @@ index 5b3d1bdc3d..0dce31b30a 100644
  		QRect(0, 0, context.width, row->height()),
  		entry,
  		videoUserpic,
-@@ -1404,6 +1424,7 @@ void RowPainter::Paint(
+@@ -1409,6 +1429,7 @@ void RowPainter::Paint(
  	PaintRow(
  		p,
  		row,
