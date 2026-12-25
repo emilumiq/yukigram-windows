@@ -1,9 +1,5 @@
 name: Binary cache
 on:
-  push:
-    tags:
-      - "v*"
-      - "!v*-*"
   workflow_dispatch:
     inputs:
       override_github_pages:
@@ -34,7 +30,7 @@ jobs:
 
   binary:
     timeout-minutes: ${{ inputs.short_run && 10 || 360 }}
-    if: ${{ ! inputs.disable_binary }}
+    if: false
     name: Linux binary
     strategy:
       matrix:
@@ -112,6 +108,7 @@ jobs:
 
 
   flatpak:
+    if: false
     needs: [binary]
     name: Flatpak repository
     runs-on: ubuntu-latest
@@ -179,7 +176,7 @@ jobs:
 
   nixos:
     timeout-minutes: ${{ inputs.short_run && 10 || 360 }}
-    if: ${{ ! inputs.disable_nixos }}
+    if: false
     name: NixOS binary cache build
     strategy:
       matrix:
@@ -274,6 +271,7 @@ jobs:
           path: out
 
   website:
+    if: false
     name: Website for hosting the repositories
     needs: [flatpak, nixos]
     runs-on: ubuntu-latest
@@ -326,7 +324,7 @@ jobs:
   release-branch:
     name: Update release branch
     needs: [release]
-    if: github.ref_type == 'tag' && !inputs.prerelease
+    if: false
     runs-on: ubuntu-latest
 
     steps:
@@ -347,7 +345,7 @@ jobs:
   beta-branch:
     name: Update beta branch
     needs: [release]
-    if: github.ref_type == 'tag' && inputs.prerelease
+    if: false
     runs-on: ubuntu-latest
 
     steps:
@@ -367,7 +365,7 @@ jobs:
 
   release:
     name: Release artifacts
-    if: github.ref_type == 'tag'
+    if: false
     needs: [binary, flatpak, nixos, website]
     runs-on: ubuntu-latest
 

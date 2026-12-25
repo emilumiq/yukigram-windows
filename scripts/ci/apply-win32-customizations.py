@@ -54,6 +54,16 @@ def customize_prepare(path):
             ),
             "Windows wallet-engine Cargo.lock in prepare.py",
         )
+    if "bash --login ../patches/build_libvpx_win.sh" in text and "gen_msvs_vcxproj.sh" not in text:
+        text = replace_anchor(
+            text,
+            r"(?m)^([ \t]*)bash --login \.\./patches/build_libvpx_win\.sh\n",
+            lambda m: (
+                m.group(1) + "sed -i 's/MultiProcessorCompilation true/MultiProcessorCompilation false/' build/make/gen_msvs_vcxproj.sh\n"
+                + m.group(0)
+            ),
+            "libvpx build script in prepare.py",
+        )
     if mac in text and mac_copy not in text:
         text = replace_anchor(
             text,

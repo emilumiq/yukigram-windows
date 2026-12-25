@@ -272,6 +272,7 @@ jobs:
           set CARGO_INCREMENTAL=0
           set MSBUILDDISABLENODEREUSE=1
           set NUMBER_OF_PROCESSORS=2
+          set CL=/MP2
           set GYP_MSVS_VERSION=2022
           set "GYP_MSVS_OVERRIDE_PATH=%VSINSTALL%\"
           set Platform=x64
