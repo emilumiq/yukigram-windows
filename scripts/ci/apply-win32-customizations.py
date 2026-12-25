@@ -18,7 +18,7 @@ def customize_rc(path, values, icon):
         text = replace_anchor(
             text,
             r'(IDI_ICON1\s+ICON\s+)"[^"]+"',
-            lambda m: m.group(1) + r'"..\art\yukigram.ico"',
+            lambda m: m.group(1) + r'"..\\art\\yukigram.ico"',
             f"icon in {path.name}",
         )
     for key, value in values.items():
