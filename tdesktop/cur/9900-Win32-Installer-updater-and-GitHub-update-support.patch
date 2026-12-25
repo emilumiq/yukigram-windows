@@ -1062,53 +1062,6 @@ index a5028f6d..a46ce7ae 100644
 -MCowBQYDK2VwAyEARgB8IFZWA08OzifsbPQ3SRdGbON2ecPVsMm1Qo7QNR0=
 +MCowBQYDK2VwAyEAX8HYIhEFVwhvI8qJynxV0IE3/Yqtgfhw4UGOt/Y5PZo=
  -----END PUBLIC KEY-----
-diff --git a/Telegram/Resources/winrc/Telegram.rc b/Telegram/Resources/winrc/Telegram.rc
-index 7dc032c5..dce2dcc8 100644
---- a/Telegram/Resources/winrc/Telegram.rc
-+++ b/Telegram/Resources/winrc/Telegram.rc
-@@ -36,7 +36,7 @@ LANGUAGE LANG_ENGLISH, SUBLANG_ENGLISH_US
- 
- // Icon with lowest ID value placed first to ensure application icon
- // remains consistent on all systems.
--IDI_ICON1               ICON                    "..\\art\\icon256.ico"
-+IDI_ICON1               ICON                    "..\\art\\yukigram.ico"
- 
- /////////////////////////////////////////////////////////////////////////////
- //
-@@ -60,11 +60,11 @@ BEGIN
-     BEGIN
-         BLOCK "040904b0"
-         BEGIN
--            VALUE "CompanyName", "Telegram FZ-LLC"
--            VALUE "FileDescription", "Telegram Desktop"
-+            VALUE "CompanyName", "Yukigram"
-+            VALUE "FileDescription", "Yukigram"
-             VALUE "FileVersion", "7.4.7.0"
-             VALUE "LegalCopyright", "Copyright (C) 2014-2026"
--            VALUE "ProductName", "Telegram Desktop"
-+            VALUE "ProductName", "Yukigram"
-             VALUE "ProductVersion", "7.4.7.0"
-         END
-     END
-diff --git a/Telegram/Resources/winrc/Updater.rc b/Telegram/Resources/winrc/Updater.rc
-index 9a238578..8d446a1d 100644
---- a/Telegram/Resources/winrc/Updater.rc
-+++ b/Telegram/Resources/winrc/Updater.rc
-@@ -51,11 +51,11 @@ BEGIN
-     BEGIN
-         BLOCK "040904b0"
-         BEGIN
--            VALUE "CompanyName", "Telegram FZ-LLC"
--            VALUE "FileDescription", "Telegram Desktop Updater"
-+            VALUE "CompanyName", "Yukigram"
-+            VALUE "FileDescription", "Yukigram Updater"
-             VALUE "FileVersion", "7.4.7.0"
-             VALUE "LegalCopyright", "Copyright (C) 2014-2026"
--            VALUE "ProductName", "Telegram Desktop"
-+            VALUE "ProductName", "Yukigram"
-             VALUE "ProductVersion", "7.4.7.0"
-         END
-     END
 diff --git a/Telegram/SourceFiles/core/application.cpp b/Telegram/SourceFiles/core/application.cpp
 index b1b5ffca..b23c2394 100644
 --- a/Telegram/SourceFiles/core/application.cpp
@@ -1268,37 +1221,6 @@ index 00000000..402cce0b
 +extern rpl::variable<bool> *StockIcon;
 +extern const char kOptionStockIcon[];
 +}
-diff --git a/Telegram/build/prepare/prepare.py b/Telegram/build/prepare/prepare.py
-index d71ecbf2..146a8747 100644
---- a/Telegram/build/prepare/prepare.py
-+++ b/Telegram/build/prepare/prepare.py
-@@ -618,7 +618,7 @@ stage('lzma', """
- win:
-     git clone https://github.com/desktop-app/lzma.git
-     cd lzma\\C\\Util\\LzmaLib
--    SET "ToolsetProp="
-+    SET "ToolsetProp=/property:PlatformToolset=v145"
- winarm:
-     SET "ToolsetProp=/property:PlatformToolset=v145"
- win:
-@@ -2015,6 +2015,8 @@ win:
-     echo pub use ::tlottie;> src\\lib.rs
-     echo pub use ::wallet_engine;>> src\\lib.rs
-     cargo add --path ..\\tlottie --features c-api
-+    # wallet-engine pins a yanked serde; its committed Cargo.lock keeps it resolvable.
-+    copy ..\\wallet-engine\\Cargo.lock Cargo.lock
-     cargo add --path ..\\wallet-engine
-     cargo rustc --lib --release ^
-         --crate-type staticlib --crate-type cdylib ^
-@@ -2043,6 +2045,8 @@ mac:
-     cd tdesktop_rust
-     printf 'pub use ::tlottie;\\npub use ::wallet_engine;\\n' > src/lib.rs
-     cargo add --path ../tlottie --features c-api
-+    # wallet-engine pins a yanked serde; its committed Cargo.lock keeps it resolvable.
-+    cp ../wallet-engine/Cargo.lock Cargo.lock
-     cargo add --path ../wallet-engine
-     buildOneArch() {
-         cargo rustc --lib --release \\
 diff --git a/Telegram/build/setup.iss b/Telegram/build/setup.iss
 index 81df908a..5b05c171 100644
 --- a/Telegram/build/setup.iss

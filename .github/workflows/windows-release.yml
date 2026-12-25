@@ -216,6 +216,8 @@ jobs:
           git add -A
           GIT_COMMITTER_NAME='Yukigram Automation' GIT_COMMITTER_EMAIL='github.com/yukigram' GIT_COMMITTER_DATE='1970-01-01T00:00:00Z' GIT_AUTHOR_NAME='Yukigram Automation' GIT_AUTHOR_EMAIL='github.com/yukigram' GIT_AUTHOR_DATE='1970-01-01T00:00:00Z' git commit --no-gpg-sign --no-verify -m '#flatten submodules'
           git am "$GITHUB_WORKSPACE/yukigram/tdesktop"
+          python "$GITHUB_WORKSPACE/yukigram/scripts/ci/apply-win32-customizations.py" "$PWD"
+          git diff --stat
 
       - name: Link tdesktop junction
         shell: pwsh
