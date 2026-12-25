@@ -98,6 +98,52 @@ index 351bd265..d9498c66 100644
  	if (balance <= 0) {
  		if (!isHidden()) {
  			++_appearanceRevision;
+diff --git a/Telegram/SourceFiles/window/window_main_menu.cpp b/Telegram/SourceFiles/window/window_main_menu.cpp
+index 319e23e3..00000000 100644
+--- a/Telegram/SourceFiles/window/window_main_menu.cpp
++++ b/Telegram/SourceFiles/window/window_main_menu.cpp
+@@ -33,6 +33,8 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
+ #include "info/info_memento.h"
+ #include "lang/lang_keys.h"
+ #include "yukigram/lang.h"
++#include "yukigram/settings/hide_money_badge.h"
++#include "yukigram/settings/hide_money_menu.h"
+ #include "main/main_account.h"
+ #include "main/main_app_config.h"
+ #include "main/main_domain.h"
+@@ -744,15 +746,19 @@ void MainMenu::setupMenu() {
+ 		const auto session = &controller->session();
+-		addBadgedAction(
+-			tr::lng_wallet_menu(),
+-			{ &st::walletMenuIcon },
+-			session->appConfig().value(
+-			) | rpl::map([=] {
+-				return session->appConfig().walletAvailable();
+-			}) | rpl::distinct_until_changed(),
+-			QDate(2026, 10, 9),
+-			14
+-		)->setClickedCallback([=] {
+-			controller->window().hideSettingsAndLayer();
+-			Wallet::ShowWallet(session);
+-		});
++		if (!Yukigram::Settings::HideMoneyMenu->current()) {
++			addBadgedAction(
++				tr::lng_wallet_menu(),
++				{ &st::walletMenuIcon },
++				session->appConfig().value(
++				) | rpl::map([=] {
++					return session->appConfig().walletAvailable();
++				}) | rpl::distinct_until_changed(),
++				Yukigram::Settings::HideMoneyNewBadge->current()
++					? QDate(2000, 1, 1)
++					: QDate(2026, 10, 9),
++				14
++			)->setClickedCallback([=] {
++				controller->window().hideSettingsAndLayer();
++				Wallet::ShowWallet(session);
++			});
++		}
+ 		const auto showNews = [=](Qt::KeyboardModifiers modifiers) {
 diff --git a/Telegram/SourceFiles/settings/sections/settings_yukigram.cpp b/Telegram/SourceFiles/settings/sections/settings_yukigram.cpp
 index 70225755..e52fadd1 100644
 --- a/Telegram/SourceFiles/settings/sections/settings_yukigram.cpp
@@ -160,68 +206,6 @@ index 70225755..e52fadd1 100644
  	"dialogs",
  	"chat",
  	"style",
-diff --git a/Telegram/SourceFiles/window/window_main_menu.cpp b/Telegram/SourceFiles/window/window_main_menu.cpp
-index f63e72ec..f021ce43 100644
---- a/Telegram/SourceFiles/window/window_main_menu.cpp
-+++ b/Telegram/SourceFiles/window/window_main_menu.cpp
-@@ -33,6 +33,8 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
- #include "info/info_memento.h"
- #include "lang/lang_keys.h"
- #include "yukigram/lang.h"
-+#include "yukigram/settings/hide_money_badge.h"
-+#include "yukigram/settings/hide_money_menu.h"
- #include "main/main_account.h"
- #include "main/main_app_config.h"
- #include "main/main_domain.h"
-@@ -733,27 +735,31 @@ void MainMenu::setupMenu() {
- 			controller->showPeerHistory(controller->session().user());
- 		});
- 		const auto session = &controller->session();
--		const auto wallet = _menu->add(
--			object_ptr<Ui::SlideWrap<Ui::SettingsButton>>(
--				_menu,
--				CreateButtonWithIcon(
-+		if (!Yukigram::Settings::HideMoneyMenu->current()) {
-+			const auto wallet = _menu->add(
-+				object_ptr<Ui::SlideWrap<Ui::SettingsButton>>(
- 					_menu,
-+					CreateButtonWithIcon(
-+						_menu,
-+						tr::lng_wallet_menu(),
-+						st::mainMenuButton,
-+						{ &st::walletMenuIcon })));
-+			if (!Yukigram::Settings::HideMoneyNewBadge->current()) {
-+				Ui::NewBadge::AddAfterButtonText(
-+					wallet->entity(),
- 					tr::lng_wallet_menu(),
--					st::mainMenuButton,
--					{ &st::walletMenuIcon })));
--		Ui::NewBadge::AddAfterButtonText(
--			wallet->entity(),
--			tr::lng_wallet_menu(),
--			st::mainMenuButton);
--		wallet->toggleOn(session->appConfig().value(
--		) | rpl::map([=] {
--			return session->appConfig().walletAvailable();
--		}) | rpl::distinct_until_changed());
--		wallet->finishAnimating();
--		wallet->entity()->setClickedCallback([=] {
--			controller->window().hideSettingsAndLayer();
--			Wallet::ShowWallet(session);
--		});
-+					st::mainMenuButton);
-+			}
-+			wallet->toggleOn(session->appConfig().value(
-+			) | rpl::map([=] {
-+				return session->appConfig().walletAvailable();
-+			}) | rpl::distinct_until_changed());
-+			wallet->finishAnimating();
-+			wallet->entity()->setClickedCallback([=] {
-+				controller->window().hideSettingsAndLayer();
-+				Wallet::ShowWallet(session);
-+			});
-+		}
- 	} else {
  		addAction(
  			tr::lng_profile_add_contact(),
 diff --git a/Telegram/SourceFiles/yukigram/settings/hide_balance_pill.cpp b/Telegram/SourceFiles/yukigram/settings/hide_balance_pill.cpp
