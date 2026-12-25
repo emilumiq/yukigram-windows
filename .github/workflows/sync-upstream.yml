@@ -61,6 +61,24 @@ jobs:
           RC="$(git tag --list 'v*.*.*.*' --sort=-v:refname | grep -E '^v[0-9]+\.[0-9]+\.[0-9]+\.[0-9]+-rc\.[0-9]+$' | head -n 1)"
           CANDIDATES="$(printf '%s\n' "$STABLE" "$RC" | sort -V -u)"
           git checkout main
+          git fetch upstream main
+          if ! git merge --no-edit upstream/main; then
+            git checkout --theirs -- FEATURES.md REUSE.toml
+            apply_fork_metadata
+            git add FEATURES.md REUSE.toml
+            UNMERGED="$(git diff --name-only --diff-filter=U)"
+            if [ -n "$UNMERGED" ]; then
+              echo "Unresolved conflicts outside fork metadata files:"
+              echo "$UNMERGED"
+              exit 1
+            fi
+            git commit --no-edit
+          fi
+          apply_fork_metadata
+          git add FEATURES.md REUSE.toml
+          if ! git diff --cached --quiet; then
+            git commit -m "CI: reapply fork metadata after upstream sync"
+          fi
           for TAG in $CANDIDATES; do
             if git ls-remote --exit-code origin "refs/tags/$TAG" >/dev/null 2>&1; then
               echo "Tag $TAG already exists in fork, skipping."
@@ -100,7 +118,11 @@ jobs:
             git -C "$RUNNER_TEMP/tdesktop-test" diff --stat
             cd "$GITHUB_WORKSPACE"
             git push origin main
-            git tag "$TAG"
-            git push origin "$TAG"
+            if ! git rev-parse --verify "refs/tags/$TAG" >/dev/null 2>&1; then
+              git tag "$TAG"
+            fi
+            if ! git ls-remote --exit-code origin "refs/tags/$TAG" >/dev/null 2>&1; then
+              git push origin "$TAG"
+            fi
             echo "Pushed $TAG; the Windows release workflow will build it."
           done
