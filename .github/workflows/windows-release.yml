@@ -246,6 +246,15 @@ jobs:
           restore-keys: |
             ${{ runner.OS }}-win64-rel-libs-v2-
 
+      - name: Fix ThirdParty python venv home
+        shell: pwsh
+        run: |
+          $cfg = "C:\Users\Emily\dev\ThirdParty\python\pyvenv.cfg"
+          if (Test-Path $cfg) {
+            $homeDir = (python -c "import sys; print(sys.base_prefix)").Trim()
+            (Get-Content $cfg) -replace '^home\s*=.*$', "home = $homeDir" | Set-Content $cfg
+          }
+
       - name: Mark beta build
         if: ${{ steps.versions.outputs.channel == 'beta' }}
         shell: pwsh
@@ -296,15 +305,6 @@ jobs:
         run: |
           "SCCACHE_GHA_ENABLED=true" >> $env:GITHUB_ENV
 
-      - name: Fix ThirdParty python venv home
-        shell: pwsh
-        run: |
-          $cfg = "C:\Users\Emily\dev\ThirdParty\python\pyvenv.cfg"
-          if (Test-Path $cfg) {
-            $homeDir = (python -c "import sys; print(sys.base_prefix)").Trim()
-            (Get-Content $cfg) -replace '^home\s*=.*$', "home = $homeDir" | Set-Content $cfg
-          }
-
       - name: Link build output to D drive
         shell: pwsh
         run: |
@@ -334,7 +334,10 @@ jobs:
       - name: sccache stats
         if: always()
         shell: pwsh
-        run: sccache --show-stats
+        run: |
+          if (Get-Command sccache -ErrorAction SilentlyContinue) {
+            sccache --show-stats
+          }
 
       - name: Pack signed update envelope
         shell: pwsh
